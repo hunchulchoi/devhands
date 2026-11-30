@@ -120,37 +120,43 @@ twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFe
 | `# srid.twp: 282` | twp checkin Work SR |
 | `# srid.twpadm: 283` | twpadm checkin Work SR |
 
-**필수:** FILES에 등장하는 각 `projectKey`마다 `# srid.<projectKey>:` 있어야 함.  
-없으면 **즉시 중단** + 안내:
+**헤더 권장:** FILES에 `# srid.<projectKey>:` 적기.  
+CLI `--srid-map` 있으면 헤더 대신 인정.  
+코멘트 `[282]` 는 이슈 표기일 뿐 SRID로 안 씀.
 
-```
-[ERROR] SRID missing for project(s): twp, twpadm
-Add to FILES header, e.g.:
-  # srid.twp: <SRID>
-  # srid.twpadm: <SRID>
-```
+### SRID 결정 + 서버 검증 (필수)
 
-- `# srid:` 전역 폴백만으로는 부족 (프로젝트별 헤더 필수).
-- CLI `--srid-map twp=...,twpadm=...` 있으면 헤더 대신 인정.
-- 빈 값 / `"0"` 만 있는 것도 누락으로 처리.
-- 코멘트 `[282]` 는 이슈 표기일 뿐 SRID로 안 씀.
+프로젝트 로그인 후, 작업 전에 프로젝트마다:
 
-### SRID 서버 검증 (필수)
+1. `list = getSCMMySRList()` (가능하면 systemId 필터). 개발중만 쓸 거면 `isDevStep()==true` 항목만 후보.
+2. **헤더/CLI에 SRID 있음**
+   - 목록에 없음 → `[ERROR] SRID not found in MySRList: twp=282` 중단
+   - `!isDevStep()` → `[ERROR] SRID not in development step: twp=282` 중단
+3. **헤더/CLI에 SRID 없음**
+   - 후보 **0개** → 중단 + 안내:
+     ```
+     [ERROR] No development SR for project twp. Register/open an SR, then add:
+       # srid.twp: <SRID>
+     ```
+   - 후보 **정확히 1개** → 사용자 확인 질문 (stdin y/N):
+     ```
+     [CONFIRM] twp has one development SR:
+       SRID=282  title=...  system=...
+     Use this SRID? [y/N]
+     ```
+     - `y`/`Y` → 그 SRID 사용 (세션 동안 / 실행에만 적용; FILES 자동 수정은 안 함)
+     - 그 외 → 중단
+   - 후보 **2개 이상** → 중단 + 목록 출력 + 헤더 작성 안내:
+     ```
+     [ERROR] Multiple development SRs for twp. Set FILES header:
+       # srid.twp: <SRID>
+     Candidates:
+       - 282  title=...
+       - 290  title=...
+     ```
 
-프로젝트 로그인 후, checkin 전에:
-
-1. `VcsClient.getSCMMySRList()` (가능하면 `getSCMMySRList(systemId)`)
-2. 헤더 SRID가 목록에 **없으면** 중단:
-   ```
-   [ERROR] SRID not found in MySRList: twp=282
-   ```
-3. 있는데 `!SRInfo.isDevStep()` 이면 중단:
-   ```
-   [ERROR] SRID not in development step: twp=282 (title=...)
-   ```
-4. (권장) `getDevUserID()`가 로그인 사용자와 다르면 경고만 (중단 여부는 기본: 경고만).
-
-검증 통과한 프로젝트만 checkout/add/overlay/checkin 진행.
+`--yes` / `-y` 있으면 단일 후보 확인을 자동 `y` (CI용). 기본은 반드시 물어봄.  
+`--dry-run`에서도 동일 조회·확인 로직 (확인만 하고 SCM 변경 없음).
 
 | 필드 | 규칙 |
 |---|---|
