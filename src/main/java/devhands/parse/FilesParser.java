@@ -7,7 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class FilesParser {
 
@@ -17,8 +19,21 @@ public final class FilesParser {
     private final List<FileEntry> entries;
     private final String headerSrid;
     private final String patchName;
+    private final Map<String, String> projectSrids;
 
     public ParseResult(List<FileEntry> entries, String headerSrid, String patchName) {
+      this(entries, headerSrid, patchName, null);
+    }
+
+    public ParseResult(
+        List<FileEntry> entries,
+        String headerSrid,
+        String patchName,
+        Map<String, String> projectSrids) {
+      this.projectSrids =
+          projectSrids == null
+              ? Collections.<String, String>emptyMap()
+              : Collections.unmodifiableMap(new LinkedHashMap<String, String>(projectSrids));
       this.entries =
           entries == null
               ? Collections.<FileEntry>emptyList()
@@ -39,6 +54,11 @@ public final class FilesParser {
       return !headerSrid.isEmpty();
     }
 
+    /** Per-project SRIDs from {@code # srid.<project>: N} headers. */
+    public Map<String, String> getProjectSrids() {
+      return projectSrids;
+    }
+
     public String getPatchName() {
       return patchName;
     }
@@ -57,6 +77,7 @@ public final class FilesParser {
     List<FileEntry> entries = new ArrayList<FileEntry>();
     String headerSrid = "";
     String patchName = "";
+    Map<String, String> projectSrids = new LinkedHashMap<String, String>();
 
     for (int i = 0; i < lines.size(); i++) {
       int lineNo = i + 1;
@@ -72,7 +93,16 @@ public final class FilesParser {
 
       if (trimmed.startsWith("#")) {
         String afterHash = trimmed.substring(1).trim();
-        if (startsWithIgnoreCase(afterHash, "srid:")) {
+        if (startsWithIgnoreCase(afterHash, "srid.")) {
+          int colon = afterHash.indexOf(':');
+          if (colon > 5) {
+            String project = afterHash.substring(5, colon).trim();
+            String value = afterHash.substring(colon + 1).trim();
+            if (!project.isEmpty() && !value.isEmpty()) {
+              projectSrids.put(project, value);
+            }
+          }
+        } else if (startsWithIgnoreCase(afterHash, "srid:")) {
           String value = afterHash.substring(5).trim();
           if (!value.isEmpty()) {
             headerSrid = value;
@@ -105,7 +135,7 @@ public final class FilesParser {
       entries.add(new FileEntry(projectKey, path, comment));
     }
 
-    return new ParseResult(entries, headerSrid, patchName);
+    return new ParseResult(entries, headerSrid, patchName, projectSrids);
   }
 
   private static void validatePath(String path, int lineNo) {

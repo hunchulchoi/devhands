@@ -179,4 +179,34 @@ class FilesParserTest {
     Files.write(file, "twp\tok\n".getBytes(StandardCharsets.UTF_8));
     assertThrows(IllegalArgumentException.class, () -> FilesParser.parse(file));
   }
+
+  @Test
+  void parsesPerProjectSridHeaders() throws Exception {
+    Path file = tempDir.resolve("proj-srid-FILES.txt");
+    String content =
+        "# srid.twp: 282\n"
+            + "# SRID.twpadm:283\n"
+            + "# srid: 111\n"
+            + "twp/main/java/A.java\t[282] a\n";
+    Files.write(file, content.getBytes(StandardCharsets.UTF_8));
+
+    FilesParser.ParseResult result = FilesParser.parse(file);
+
+    assertEquals("282", result.getProjectSrids().get("twp"));
+    assertEquals("283", result.getProjectSrids().get("twpadm"));
+    assertEquals(2, result.getProjectSrids().size());
+    assertEquals("111", result.getHeaderSrid());
+  }
+
+  @Test
+  void blankProjectSridHeaderIgnored() throws Exception {
+    Path file = tempDir.resolve("blank-proj-srid-FILES.txt");
+    Files.write(
+        file,
+        "# srid.twp:   \ntwp/main/java/A.java\tok\n".getBytes(StandardCharsets.UTF_8));
+
+    FilesParser.ParseResult result = FilesParser.parse(file);
+
+    assertTrue(result.getProjectSrids().isEmpty());
+  }
 }

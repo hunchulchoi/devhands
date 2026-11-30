@@ -264,11 +264,59 @@ class DevEyeSessionTest {
     assertThrows(IllegalStateException.class, () -> session.checkout("/vcs/root/twp/A.java"));
   }
 
+  @Test
+  void listMyDevSrsFiltersDevStepOnly() throws Exception {
+    final RecordingVcsClient fakeClient = new RecordingVcsClient();
+    fakeClient.mySrs.add(sr("282", "dev one", true, "SYS1", "System One"));
+    fakeClient.mySrs.add(sr("283", "not dev", false, "SYS1", "System One"));
+    fakeClient.mySrs.add(sr("284", "dev two", true, "SYS2", "System Two"));
+
+    DevEyeOps session =
+        DevEyeSession.open(
+            sampleConfig(),
+            "pw",
+            new DevEyeSession.ClientFactory() {
+              @Override
+              public VcsClient create() {
+                return fakeClient;
+              }
+            });
+
+    List<SrSummary> srs = session.listMyDevSrs();
+    session.close();
+
+    assertEquals(2, srs.size());
+    assertEquals("282", srs.get(0).getSrid());
+    assertEquals("dev one", srs.get(0).getTitle());
+    assertEquals("SYS1", srs.get(0).getSystemId());
+    assertEquals("System One", srs.get(0).getSystemNm());
+    assertEquals("284", srs.get(1).getSrid());
+  }
+
+  private static com.deveye.core.data.SRInfo sr(
+      String id, String title, boolean dev, String sysId, String sysNm) {
+    com.deveye.core.data.SRInfo info = new com.deveye.core.data.SRInfo();
+    info.setSRID(id);
+    info.setTitle(title);
+    info.setDevStep(dev);
+    info.setSystemID(sysId);
+    info.setSystemNM(sysNm);
+    return info;
+  }
+
   private static final class RecordingVcsClient extends VcsClient {
     final List<String> calls = new ArrayList<String>();
     final Set<String> existingPaths = new HashSet<String>();
     final Set<String> errorByPath = new HashSet<String>();
     Exception loginFailure;
+    final ArrayList<com.deveye.core.data.SRInfo> mySrs =
+        new ArrayList<com.deveye.core.data.SRInfo>();
+
+    @Override
+    public ArrayList<com.deveye.core.data.SRInfo> getSCMMySRList() {
+      calls.add("getSCMMySRList");
+      return mySrs;
+    }
 
     RecordingVcsClient() throws IOException {
       super(System.getProperty("java.io.tmpdir"));

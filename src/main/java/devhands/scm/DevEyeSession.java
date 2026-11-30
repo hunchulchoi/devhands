@@ -2,6 +2,7 @@ package devhands.scm;
 
 import com.deveye.client.vcs.VcsClient;
 import com.deveye.core.data.SCMObjectItem;
+import com.deveye.core.data.SRInfo;
 import com.deveye.core.exception.SCMException;
 import com.deveye.core.server.exception.ObjectAlreadyRegistError;
 import com.deveye.core.server.exception.ObjectNotRegistError;
@@ -121,6 +122,23 @@ public final class DevEyeSession implements DevEyeOps {
       }
       throw e;
     }
+  }
+
+  @Override
+  public List<SrSummary> listMyDevSrs() throws Exception {
+    ensureOpen();
+    List<SrSummary> result = new ArrayList<SrSummary>();
+    List<SRInfo> all = client.getSCMMySRList();
+    if (all == null) {
+      return result;
+    }
+    for (SRInfo info : all) {
+      if (info != null && info.isDevStep()) {
+        result.add(
+            new SrSummary(info.getSRID(), info.getTitle(), info.getSystemID(), info.getSystemNM()));
+      }
+    }
+    return result;
   }
 
   @Override
