@@ -113,16 +113,27 @@ twp/main/java/geps/user/bbs/web/UserBbsCtrl.java	[282] System.out 삭제
 twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFetchSize 100
 ```
 
-### 헤더 SRID (프로젝트별)
+### 헤더 SRID (프로젝트별) — 필수
 
 | 헤더 | 의미 |
 |---|---|
 | `# srid.twp: 282` | twp checkin Work SR |
 | `# srid.twpadm: 283` | twpadm checkin Work SR |
-| `# srid: 999` | 전역 폴백 (프로젝트별 없을 때만) |
 
-우선순위: CLI `--srid-map` > `# srid.<project>:` > `# srid:` > `"0"`  
-코멘트 `[282]` 는 이슈 표기일 뿐 SRID 파싱 안 함.
+**필수:** FILES에 등장하는 각 `projectKey`마다 `# srid.<projectKey>:` 있어야 함.  
+없으면 **즉시 중단** + 안내:
+
+```
+[ERROR] SRID missing for project(s): twp, twpadm
+Add to FILES header, e.g.:
+  # srid.twp: <SRID>
+  # srid.twpadm: <SRID>
+```
+
+- `# srid:` 전역 폴백만으로는 부족 (프로젝트별 헤더 필수).
+- CLI `--srid-map twp=...,twpadm=...` 있으면 헤더 대신 인정.
+- 빈 값 / `"0"` 만 있는 것도 누락으로 처리.
+- 코멘트 `[282]` 는 이슈 표기일 뿐 SRID로 안 씀.
 
 | 필드 | 규칙 |
 |---|---|
