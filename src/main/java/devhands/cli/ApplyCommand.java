@@ -1,0 +1,250 @@
+package devhands.cli;
+
+import devhands.env.EnvConfig;
+import devhands.model.ApplyMode;
+import devhands.report.ApplyReport;
+import devhands.report.ApplyReport.Action;
+import devhands.report.ApplyReport.Status;
+import devhands.scm.ApplyRequest;
+import devhands.scm.ApplyService;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+
+@Command(
+    name = "apply",
+    mixinStandardHelpOptions = true,
+    description = "Checkout, overlay and checkin a patch directory via DevEye.")
+public class ApplyCommand implements Callable<Integer> {
+
+  public static final int EXIT_OK = 0;
+  public static final int EXIT_FAIL = 1;
+  public static final int EXIT_USAGE = 2;
+
+  /** Seam so tests can run without a DevEye server. */
+  public interface Applier {
+    ApplyReport apply(ApplyRequest request) throws IOException;
+  }
+
+  @Option(names = "--patch", required = true, description = "Patch directory (contains src/ and *-FILES.txt)")
+  Path patch;
+
+  @Option(names = "--env", description = "Env file (default: ./.env)")
+  Path envFile;
+
+  @Option(names = "--workspace", description = "Eclipse workspace (overrides ECLIPSE_WORKSPACE)")
+  Path workspace;
+
+  @Option(names = "--files", description = "FILES.txt (default: single {patch}/*-FILES.txt)")
+  Path files;
+
+  @Option(names = "--password", description = "DevEye password (default: DEVEYE_PASSWORD in env)")
+  String password;
+
+  @Option(names = "--srid-map", description = "Per-project SRID, e.g. twp=282,twpadm=283")
+  String sridMap;
+
+  @Option(names = "--project-map", description = "Project key -> Eclipse project, e.g. twp=Name1")
+  String projectMap;
+
+  @Option(names = "--mode", defaultValue = "all", description = "all | checkout | checkin")
+  String mode;
+
+  @Option(names = "--skip-copy", description = "Skip overlay copy into SRC_ROOT")
+  boolean skipCopy;
+
+  @Option(names = "--dry-run", description = "Do not modify anything")
+  boolean dryRun;
+
+  @Option(names = {"--yes", "-y"}, description = "Auto-confirm prompts")
+  boolean yes;
+
+  private Applier applier =
+      new Applier() {
+        private final ApplyService service = new ApplyService();
+
+        @Override
+        public ApplyReport apply(ApplyRequest request) throws IOException {
+          return service.apply(request);
+        }
+      };
+  private PrintStream out = System.out;
+  private PrintStream err = System.err;
+
+  public ApplyCommand setApplier(Applier applier) {
+    this.applier = applier;
+    return this;
+  }
+
+  public ApplyCommand setStreams(PrintStream out, PrintStream err) {
+    this.out = out;
+    this.err = err;
+    return this;
+  }
+
+  @Override
+  public Integer call() {
+    ApplyRequest req;
+    try {
+      req = buildRequest();
+    } catch (IllegalArgumentException | IOException e) {
+      err.println("ERROR: " + e.getMessage());
+      return EXIT_USAGE;
+    }
+
+    ApplyReport report;
+    try {
+      report = applier.apply(req);
+    } catch (IllegalArgumentException e) {
+      err.println("ERROR: " + e.getMessage());
+      return EXIT_USAGE;
+    } catch (IOException e) {
+      err.println("ERROR: " + e.getMessage());
+      return EXIT_FAIL;
+    }
+    return print(report);
+  }
+
+  ApplyRequest buildRequest() throws IOException {
+    if (!Files.isDirectory(patch)) {
+      throw new IllegalArgumentException("Patch directory not found: " + patch);
+    }
+    Path envPath = envFile != null ? envFile : Paths.get(".env");
+    if (!Files.isRegularFile(envPath)) {
+      throw new IllegalArgumentException("Env file not found: " + envPath);
+    }
+    EnvConfig loaded = EnvConfig.load(envPath);
+    EnvConfig env =
+        workspace == null
+            ? loaded
+            : new EnvConfig(
+                loaded.getSrcRoot(), workspace, loaded.getPassword(), loaded.getSrid());
+
+    ApplyMode applyMode = ApplyMode.fromCli(mode);
+    Path filesPath = resolveFiles();
+
+    String pw = password != null && !password.isEmpty() ? password : env.getPassword();
+    if (pw == null || pw.isEmpty()) {
+      throw new IllegalArgumentException(
+          "DevEye password required: use --password or set DEVEYE_PASSWORD in " + envPath);
+    }
+
+    return new ApplyRequest()
+        .setPatchDir(patch)
+        .setEnv(env)
+        .setFilesPath(filesPath)
+        .setMode(applyMode)
+        .setDryRun(dryRun)
+        .setSkipCopy(skipCopy)
+        .setPassword(pw)
+        .setSridMap(parseMap("--srid-map", sridMap))
+        .setProjectMap(parseMap("--project-map", projectMap))
+        .setAutoConfirm(yes);
+  }
+
+  private Path resolveFiles() throws IOException {
+    if (files != null) {
+      if (!Files.isRegularFile(files)) {
+        throw new IllegalArgumentException("FILES not found: " + files);
+      }
+      return files;
+    }
+    List<Path> found = new ArrayList<Path>();
+    DirectoryStream<Path> ds = Files.newDirectoryStream(patch, "*-FILES.txt");
+    try {
+      for (Path p : ds) {
+        if (Files.isRegularFile(p)) {
+          found.add(p);
+        }
+      }
+    } finally {
+      ds.close();
+    }
+    Collections.sort(found);
+    if (found.size() != 1) {
+      throw new IllegalArgumentException(
+          "Expected exactly one *-FILES.txt in "
+              + patch
+              + " (found "
+              + found.size()
+              + "); use --files");
+    }
+    return found.get(0);
+  }
+
+  static Map<String, String> parseMap(String option, String raw) {
+    Map<String, String> map = new LinkedHashMap<String, String>();
+    if (raw == null || raw.trim().isEmpty()) {
+      return map;
+    }
+    for (String pair : raw.split(",")) {
+      String p = pair.trim();
+      if (p.isEmpty()) {
+        continue;
+      }
+      int eq = p.indexOf('=');
+      if (eq <= 0 || eq == p.length() - 1) {
+        throw new IllegalArgumentException(option + ": expected key=value, got '" + p + "'");
+      }
+      map.put(p.substring(0, eq).trim(), p.substring(eq + 1).trim());
+    }
+    return map;
+  }
+
+  private int print(ApplyReport report) {
+    for (String m : report.getMessages()) {
+      err.println(m);
+    }
+    for (ApplyReport.Row row : report.getRows()) {
+      out.println(row.getProjectKey() + " " + row);
+    }
+    for (Map.Entry<String, String> e : report.getResolvedSrids().entrySet()) {
+      out.println("SRID " + e.getKey() + "=" + e.getValue());
+    }
+    int fail = 0;
+    for (ApplyReport.Row row : report.getRows()) {
+      if (row.getStatus() == Status.FAIL) {
+        fail++;
+      }
+    }
+    out.println(
+        "Summary: LOCK ok="
+            + report.count(Action.LOCK, Status.OK)
+            + " COMMIT ok="
+            + report.count(Action.COMMIT, Status.OK)
+            + " ADDFILE ok="
+            + report.count(Action.ADDFILE, Status.OK)
+            + " dry-run="
+            + dryRunCount(report)
+            + " fail="
+            + fail);
+    boolean aborted = false;
+    for (String m : report.getMessages()) {
+      if (m != null && m.startsWith("ERROR")) {
+        aborted = true;
+      }
+    }
+    return report.hasFailures() || aborted ? EXIT_FAIL : EXIT_OK;
+  }
+
+  private static int dryRunCount(ApplyReport report) {
+    int n = 0;
+    for (ApplyReport.Row row : report.getRows()) {
+      if (row.getStatus() == Status.DRY_RUN) {
+        n++;
+      }
+    }
+    return n;
+  }
+}
