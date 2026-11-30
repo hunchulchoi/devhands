@@ -37,7 +37,7 @@ public class ApplyCommand implements Callable<Integer> {
     ApplyReport apply(ApplyRequest request) throws IOException;
   }
 
-  @Option(names = "--patch", required = true, description = "Patch directory (contains src/ and *-FILES.txt)")
+  @Option(names = "--patch", required = true, description = "Patch directory (contains 1_src/src/ and *-FILES.txt)")
   Path patch;
 
   @Option(names = "--env", description = "Env file (default: ./.env)")
