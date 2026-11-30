@@ -72,11 +72,9 @@ public class ApplyCommand implements Callable<Integer> {
 
   private Applier applier =
       new Applier() {
-        private final ApplyService service = new ApplyService();
-
         @Override
         public ApplyReport apply(ApplyRequest request) throws IOException {
-          return service.apply(request);
+          return new ApplyService(err).apply(request);
         }
       };
   private PrintStream out = System.out;

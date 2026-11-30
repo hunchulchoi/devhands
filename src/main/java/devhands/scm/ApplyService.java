@@ -14,6 +14,7 @@ import devhands.report.ApplyReport.Action;
 import devhands.report.ApplyReport.Row;
 import devhands.report.ApplyReport.Status;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -67,6 +68,17 @@ public final class ApplyService {
     }
   }
 
+  private final PrintStream warnOut;
+
+  public ApplyService() {
+    this(System.err);
+  }
+
+  /** @param warnOut where DbWarn is printed immediately (before any SCM work) */
+  public ApplyService(PrintStream warnOut) {
+    this.warnOut = warnOut == null ? System.err : warnOut;
+  }
+
   public ApplyReport apply(ApplyRequest req) throws IOException {
     if (req == null) {
       throw new IllegalArgumentException("request must not be null");
@@ -78,11 +90,12 @@ public final class ApplyService {
     ApplyReport report = new ApplyReport();
     ApplyMode mode = req.getMode();
 
-    // 1. DbWarn (print only, never abort)
+    // 1. DbWarn (print immediately, never abort; not duplicated in report messages)
     DbWarn.Result db = DbWarn.warnIfPresent(req.getPatchDir());
     if (db.isWarned()) {
       report.setDbWarned(true);
-      report.addMessage(db.getMessage());
+      warnOut.println(db.getMessage());
+      warnOut.flush();
     }
 
     // 2. Parse + group by project
@@ -120,7 +133,12 @@ public final class ApplyService {
       if (!req.isSkipCopy() && hasActiveItems(runs)) {
         try {
           List<Path> copied =
-              SrcOverlay.copy(req.getPatchDir(), req.getEnv().getSrcRoot(), req.isDryRun());
+              SrcOverlay.copy(
+                  req.getPatchDir(),
+                  req.getEnv().getSrcRoot(),
+                  req.isDryRun(),
+                  activeProjectKeys(runs),
+                  failedPaths(runs));
           report.addMessage(
               (req.isDryRun() ? "[dry-run] overlay would copy " : "Overlay copied ")
                   + copied.size()
@@ -210,6 +228,19 @@ public final class ApplyService {
     String path = mf.getEntry().getPath();
     Action failAction = mode == ApplyMode.CHECKIN ? Action.COMMIT : Action.LOCK;
 
+    if (!req.isSkipCopy() && !Files.isRegularFile(patchSource(req, mf))) {
+      item.plan = Plan.FAILED;
+      report.addRow(
+          new Row(
+              key,
+              path,
+              mf.getVcsPath(),
+              failAction,
+              Status.FAIL,
+              "file missing in patch: " + patchSource(req, mf)));
+      return;
+    }
+
     boolean exists;
     try {
       exists = run.ops.exists(mf.getVcsPath());
@@ -273,14 +304,13 @@ public final class ApplyService {
     }
 
     if (req.isDryRun()) {
-      boolean present =
-          Files.isRegularFile(local)
-              || (!req.isSkipCopy() && Files.isRegularFile(patchSource(req, mf)));
+      // !skipCopy: patch source already verified before LOCK; skipCopy: local file must exist.
+      boolean present = !req.isSkipCopy() || Files.isRegularFile(local);
       if (present) {
         report.addRow(new Row(key, path, mf.getVcsPath(), action, Status.DRY_RUN, ""));
       } else {
         report.addRow(
-            new Row(key, path, mf.getVcsPath(), action, Status.FAIL, "file missing in patch: " + path));
+            new Row(key, path, mf.getVcsPath(), action, Status.FAIL, "local file missing: " + local));
       }
       return;
     }
@@ -420,6 +450,31 @@ public final class ApplyService {
       }
       report.addRow(new Row(projectKey, entry.getPath(), "", Action.SETUP, Status.FAIL, message));
     }
+  }
+
+  private static Set<String> activeProjectKeys(List<ProjectRun> runs) {
+    Set<String> keys = new HashSet<String>();
+    for (ProjectRun run : runs) {
+      for (Item item : run.items) {
+        if (item.plan != Plan.FAILED) {
+          keys.add(run.projectKey);
+          break;
+        }
+      }
+    }
+    return keys;
+  }
+
+  private static Set<String> failedPaths(List<ProjectRun> runs) {
+    Set<String> paths = new HashSet<String>();
+    for (ProjectRun run : runs) {
+      for (Item item : run.items) {
+        if (item.plan == Plan.FAILED) {
+          paths.add(item.file.getEntry().getPath().replace('\\', '/'));
+        }
+      }
+    }
+    return paths;
   }
 
   private static boolean hasActiveItems(List<ProjectRun> runs) {

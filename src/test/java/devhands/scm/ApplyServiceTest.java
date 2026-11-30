@@ -305,11 +305,130 @@ class ApplyServiceTest {
     patchFile("twp/main/java/A.java", "new");
     write(patchDir.resolve("2_db").resolve("001.sql"), "select 1;");
 
-    ApplyReport report = new ApplyService().apply(request(ApplyMode.ALL));
+    java.io.ByteArrayOutputStream errBuf = new java.io.ByteArrayOutputStream();
+    ApplyReport report =
+        new ApplyService(new java.io.PrintStream(errBuf, true)).apply(request(ApplyMode.ALL));
 
     assertTrue(report.isDbWarned());
-    assertTrue(messagesContain(report, "2_db"));
+    assertTrue(errBuf.toString().contains("2_db"));
+    assertTrue(errBuf.toString().contains("001.sql"));
+    // printed immediately, not duplicated in report messages
+    assertFalse(messagesContain(report, "2_db"));
     assertEquals(2, mutations().size());
+  }
+
+  @Test
+  void dbWarn_printedBeforeAnyScmWork() throws Exception {
+    files("# srid.twp: 282\n", "twp/main/java/A.java\t[282] fix A");
+    patchFile("twp/main/java/A.java", "new");
+    write(patchDir.resolve("2_db").resolve("001.sql"), "select 1;");
+
+    final java.io.ByteArrayOutputStream errBuf = new java.io.ByteArrayOutputStream();
+    final boolean[] warnedBeforeOpen = new boolean[1];
+    ApplyRequest req = request(ApplyMode.ALL);
+    final SessionFactory inner = req.getSessionFactory();
+    req.setSessionFactory(
+        new SessionFactory() {
+          @Override
+          public DevEyeOps open(ProjectConfig config, String password) throws Exception {
+            warnedBeforeOpen[0] = errBuf.toString().contains("2_db");
+            return inner.open(config, password);
+          }
+        });
+    new ApplyService(new java.io.PrintStream(errBuf, true)).apply(req);
+
+    assertTrue(warnedBeforeOpen[0]);
+  }
+
+  @Test
+  void patchSourceMissing_staleSrcRootFile_notLockedNorCommitted() throws Exception {
+    files("# srid.twp: 282\n", "twp/main/java/A.java\t[282] fix A");
+    localFile("twp/main/java/A.java", "stale");
+    // no patch file
+
+    ApplyReport report = new ApplyService().apply(request(ApplyMode.ALL));
+
+    assertFalse(anyMutation());
+    assertTrue(report.hasFailures());
+    assertEquals(1, report.count(ApplyReport.Action.LOCK, ApplyReport.Status.FAIL));
+    assertTrue(messagesContain(report, "patch"));
+    assertEquals("stale", read(srcRoot.resolve("src/twp/main/java/A.java")));
+  }
+
+  @Test
+  void patchSourceMissing_dryRun_isFailNotOk() throws Exception {
+    files("# srid.twp: 282\n", "twp/main/java/A.java\t[282] fix A");
+    localFile("twp/main/java/A.java", "stale");
+
+    ApplyRequest req = request(ApplyMode.ALL);
+    req.setDryRun(true);
+    ApplyReport report = new ApplyService().apply(req);
+
+    assertTrue(report.hasFailures());
+    assertEquals(0, report.count(ApplyReport.Action.LOCK, ApplyReport.Status.DRY_RUN));
+    assertEquals(0, report.count(ApplyReport.Action.COMMIT, ApplyReport.Status.DRY_RUN));
+    assertFalse(anyMutation());
+  }
+
+  @Test
+  void patchSourceMissing_onlyThatFileFails_otherProceeds() throws Exception {
+    files(
+        "# srid.twp: 282\n",
+        "twp/main/java/A.java\t[282] a",
+        "twp/main/java/B.java\t[282] b");
+    localFile("twp/main/java/A.java", "stale");
+    patchFile("twp/main/java/B.java", "newB");
+
+    ApplyReport report = new ApplyService().apply(request(ApplyMode.ALL));
+
+    assertTrue(report.hasFailures());
+    assertEquals(
+        Arrays.asList(
+            "LOCK:" + B_VCS + ":local=MISSING", "COMMIT:" + B_VCS + ":282:[282] b:content=newB"),
+        mutations());
+    assertEquals("stale", read(srcRoot.resolve("src/twp/main/java/A.java")));
+  }
+
+  @Test
+  void overlay_skipsAbortedProjectTree() throws Exception {
+    files(
+        "# srid.twp: 777\n# srid.twpadm: 283\n",
+        "twp/main/java/A.java\t[777] a",
+        "twpadm/main/java/C.java\t[283] c");
+    patchFile("twp/main/java/A.java", "newA");
+    patchFile("twpadm/main/java/C.java", "newC");
+
+    new ApplyService().apply(request(ApplyMode.ALL));
+
+    assertFalse(Files.exists(srcRoot.resolve("src/twp/main/java/A.java")));
+    assertEquals("newC", read(srcRoot.resolve("src/twpadm/main/java/C.java")));
+  }
+
+  @Test
+  void overlay_skipsFileWhoseLockFailed() throws Exception {
+    failCheckout.add(A_VCS);
+    files(
+        "# srid.twp: 282\n",
+        "twp/main/java/A.java\t[282] a",
+        "twp/main/java/B.java\t[282] b");
+    patchFile("twp/main/java/A.java", "newA");
+    patchFile("twp/main/java/B.java", "newB");
+    localFile("twp/main/java/A.java", "oldA");
+
+    new ApplyService().apply(request(ApplyMode.ALL));
+
+    assertEquals("oldA", read(srcRoot.resolve("src/twp/main/java/A.java")));
+    assertEquals("newB", read(srcRoot.resolve("src/twp/main/java/B.java")));
+  }
+
+  @Test
+  void overlay_allProjectsAborted_noOverlay() throws Exception {
+    files("# srid.twp: 777\n", "twp/main/java/A.java\t[777] a");
+    patchFile("twp/main/java/A.java", "newA");
+
+    new ApplyService().apply(request(ApplyMode.ALL));
+
+    assertFalse(Files.exists(srcRoot));
   }
 
   @Test

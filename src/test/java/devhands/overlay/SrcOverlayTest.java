@@ -77,4 +77,29 @@ class SrcOverlayTest {
 
     assertTrue(copied.isEmpty());
   }
+
+  @Test
+  void filterCopiesOnlyActiveProjectsAndSkipsExcludedPaths(@TempDir Path root) throws Exception {
+    Path patch = root.resolve("patch");
+    Path srcRoot = root.resolve("srcroot");
+    Path base = patch.resolve(Paths.get("1_src", "src"));
+    for (String rel : new String[] {"twp/A.java", "twp/B.java", "twpadm/C.java"}) {
+      Path f = base.resolve(rel);
+      Files.createDirectories(f.getParent());
+      Files.write(f, rel.getBytes(StandardCharsets.UTF_8));
+    }
+
+    List<Path> copied =
+        SrcOverlay.copy(
+            patch,
+            srcRoot,
+            false,
+            java.util.Collections.singleton("twp"),
+            java.util.Collections.singleton("twp/B.java"));
+
+    assertEquals(Arrays.asList(Paths.get("twp", "A.java")), copied);
+    assertTrue(Files.exists(srcRoot.resolve("src/twp/A.java")));
+    assertFalse(Files.exists(srcRoot.resolve("src/twp/B.java")));
+    assertFalse(Files.exists(srcRoot.resolve("src/twpadm/C.java")));
+  }
 }

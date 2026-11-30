@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -17,6 +18,20 @@ public final class SrcOverlay {
   private SrcOverlay() {}
 
   public static List<Path> copy(Path patchDir, Path srcRoot, boolean dryRun) throws IOException {
+    return copy(patchDir, srcRoot, dryRun, null, null);
+  }
+
+  /**
+   * @param activeProjectKeys if non-null, only files whose first path segment is in this set
+   * @param excludedPaths if non-null, relative paths ('/' separated) never copied
+   */
+  public static List<Path> copy(
+      Path patchDir,
+      Path srcRoot,
+      boolean dryRun,
+      Collection<String> activeProjectKeys,
+      Collection<String> excludedPaths)
+      throws IOException {
     Objects.requireNonNull(patchDir, "patchDir must not be null");
     Objects.requireNonNull(srcRoot, "srcRoot must not be null");
 
@@ -34,6 +49,9 @@ public final class SrcOverlay {
     List<Path> copiedRelative = new ArrayList<Path>(srcFiles.size());
     for (Path srcFile : srcFiles) {
       Path rel = sourceDir.relativize(srcFile);
+      if (!allowed(rel, activeProjectKeys, excludedPaths)) {
+        continue;
+      }
       if (!dryRun) {
         Path destFile = destDir.resolve(rel);
         Path parent = destFile.getParent();
@@ -46,5 +64,16 @@ public final class SrcOverlay {
     }
 
     return Collections.unmodifiableList(copiedRelative);
+  }
+
+  private static boolean allowed(
+      Path rel, Collection<String> activeProjectKeys, Collection<String> excludedPaths) {
+    if (activeProjectKeys != null && !activeProjectKeys.contains(rel.getName(0).toString())) {
+      return false;
+    }
+    if (excludedPaths != null && excludedPaths.contains(rel.toString().replace('\\', '/'))) {
+      return false;
+    }
+    return true;
   }
 }
