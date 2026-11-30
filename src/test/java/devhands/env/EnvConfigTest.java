@@ -34,13 +34,6 @@ class EnvConfigTest {
     Path env = dir.resolve(".env");
     Files.write(
         env, ("ECLIPSE_WORKSPACE=/ws\n" + "DEVEYE_PASSWORD=x\n").getBytes("UTF-8"));
-    assertThrows(
-        IllegalArgumentException.class,
-        new org.junit.jupiter.api.function.Executable() {
-          @Override
-          public void execute() throws Throwable {
-            EnvConfig.load(env);
-          }
-        });
+    assertThrows(IllegalArgumentException.class, () -> EnvConfig.load(env));
   }
 }
