@@ -135,6 +135,23 @@ Add to FILES header, e.g.:
 - 빈 값 / `"0"` 만 있는 것도 누락으로 처리.
 - 코멘트 `[282]` 는 이슈 표기일 뿐 SRID로 안 씀.
 
+### SRID 서버 검증 (필수)
+
+프로젝트 로그인 후, checkin 전에:
+
+1. `VcsClient.getSCMMySRList()` (가능하면 `getSCMMySRList(systemId)`)
+2. 헤더 SRID가 목록에 **없으면** 중단:
+   ```
+   [ERROR] SRID not found in MySRList: twp=282
+   ```
+3. 있는데 `!SRInfo.isDevStep()` 이면 중단:
+   ```
+   [ERROR] SRID not in development step: twp=282 (title=...)
+   ```
+4. (권장) `getDevUserID()`가 로그인 사용자와 다르면 경고만 (중단 여부는 기본: 경고만).
+
+검증 통과한 프로젝트만 checkout/add/overlay/checkin 진행.
+
 | 필드 | 규칙 |
 |---|---|
 | path | 프로젝트 내부 경로. 첫 세그먼트 = `twp` \| `twpadm` |
@@ -247,4 +264,4 @@ Java **8 (1.8)** + Maven + picocli. `libs`에서 nested jar 추출해 classpath.
 | checkin 파일 | 덮어쓴 `SRC_ROOT` 쪽 |
 | 프로젝트 | twp / twpadm 각각 |
 | 코멘트 | 파일별 탭 구분 |
-| SR | 프로젝트별 FILES 헤더 `# srid.<project>:`; checkout 없음 |
+| SR | 프로젝트별 FILES 헤더 필수; MySRList 존재 + `isDevStep()` 검증 |
