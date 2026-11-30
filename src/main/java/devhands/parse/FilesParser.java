@@ -120,6 +120,10 @@ public final class FilesParser {
           "Line " + lineNo + ": backslashes not allowed in path: " + path);
     }
     String[] segments = path.split("/", -1);
+    if (segments.length < 2) {
+      throw new IllegalArgumentException(
+          "Line " + lineNo + ": path needs project segment: " + path);
+    }
     for (String seg : segments) {
       if (seg.isEmpty() || ".".equals(seg) || "..".equals(seg)) {
         throw new IllegalArgumentException("Line " + lineNo + ": invalid path segment in: " + path);

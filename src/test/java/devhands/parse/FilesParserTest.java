@@ -172,4 +172,11 @@ class FilesParserTest {
     assertThrows(IllegalArgumentException.class, () -> ApplyMode.fromCli("   "));
     assertThrows(IllegalArgumentException.class, () -> ApplyMode.fromCli("invalid"));
   }
+
+  @Test
+  void rejectsSingleSegmentPath() throws Exception {
+    Path file = tempDir.resolve("single-seg-FILES.txt");
+    Files.write(file, "twp\tok\n".getBytes(StandardCharsets.UTF_8));
+    assertThrows(IllegalArgumentException.class, () -> FilesParser.parse(file));
+  }
 }
