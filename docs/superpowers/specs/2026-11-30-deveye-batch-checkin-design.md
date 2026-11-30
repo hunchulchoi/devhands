@@ -1,215 +1,225 @@
 # DevEye 배치 Checkout / Checkin CLI 설계
 
 날짜: 2026-11-30  
-상태: 초안 (구현 전 리뷰 대기)
+상태: 확정 (패치 디렉터리 + .env + 2_db 경고 반영)
 
 ## 1. 목표
 
-패치 FILES 목록을 받아 DevEye SCM에 대해 **checkout(LOCK) → checkin(COMMIT)** 을 배치 수행한다.
+패치 폴더 경로를 받아:
 
-- 입력: `*-FILES.txt` (프로젝트 내부 경로 + 파일별 코멘트)
-- 설정: Eclipse workspace의 DevEye `dialog_settings.xml` (프로젝트별)
-- 프로토콜: `libs` 내 DevEye 클라이언트 JAR (`VcsClient`)
-- 대상 모듈/프로젝트: `twp`, `twpadm` (각각 별도 DevEye 프로젝트)
+1. (있으면) `2_db` **DB 선행 작업 경고**
+2. `.env`의 소스 루트에 `1_src/src` **덮어쓰기**
+3. FILES 목록 기준 DevEye **checkout(LOCK) → checkin(COMMIT)**
+
+- 입력: `--patch /path/to/twp-patch-YYYYMMDD-NN`
+- 설정: `.env` (SRC_ROOT, workspace, password) + Eclipse DevEye `dialog_settings.xml`
+- 프로토콜: `libs` DevEye 클라이언트 JAR (`VcsClient`)
+- 모듈/프로젝트: `twp`, `twpadm` (각각 별도 DevEye 프로젝트)
 
 ## 2. 배경 (JAR 분석 요약)
 
 | 개념 | 구현 |
 |---|---|
 | Checkout | `VcsClient.LOCK(repoId, vcsPath, "0")` — SR 미등록 |
-| Checkin | `VcsClient.COMMIT(localFile, repoId, vcsPath, workSRID, false, comment)` — 파일 업로드 후 UNLOCK |
-| SR 목록 | `VcsClient.getSCMMySRList()` / `getSCMMySRList(systemId)` |
-| 설정 저장 | Eclipse `IDialogSettings` → workspace `.metadata/.plugins/com.deveye.plugin/dialog_settings.xml` |
-| 비밀번호 | DialogSettings에 평문 없음 (`CRYPTO` 마커) → CLI에서 별도 입력 |
-
-내장 `CommandLine`은 ADD/GET/SYNC만 지원하므로 checkout/checkin용 래퍼가 필요하다.
+| Checkin | `VcsClient.COMMIT(localFile, repoId, vcsPath, workSRID, false, comment)` |
+| SR 목록 | `VcsClient.getSCMMySRList()` |
+| 설정 저장 | `{workspace}/.metadata/.plugins/com.deveye.plugin/dialog_settings.xml` |
+| 비밀번호 | DialogSettings 평문 없음 → `.env` / CLI |
 
 ## 3. 범위
 
 ### 포함 (v1)
 
-- FILES.txt 파싱 (path + comment)
-- 모듈별 Eclipse/DevEye 프로젝트 설정 로드
-- 패치 디렉터리의 `1_src/src/{path}` 를 업로드 소스로 사용
-- checkout / checkin / all 모드
-- 공통 `--srid` (없으면 `"0"`)
-- 파일별 comment → COMMIT 코멘트
-- 성공/실패 리포트, non-zero exit on failure
+- `--patch` 패치 디렉터리 입력
+- `.env` 로드 (`SRC_ROOT`, `ECLIPSE_WORKSPACE`, `DEVEYE_PASSWORD`, 선택 `SRID`)
+- `2_db/` 존재 시 **경고만** 출력하고 계속 (선택 A)
+- `1_src/src/` → `{SRC_ROOT}/src/` 덮어쓰기
+- 패치 안 `*-FILES.txt` 자동 탐색 (또는 `--files`)
+- FILES 파싱 (path + comment)
+- 모듈별 DialogSettings 로드
+- checkout / checkin / all
+- 파일별 comment → COMMIT
+- 성공/실패 리포트
 
 ### 제외 (v1)
 
-- 삭제 섹션 / Destroy
-- `2_db`, `README.md`
-- 시큐어코딩(Sparrow/BigLook/CodeRay) 연동
+- `2_db` SQL 자동 실행
+- 삭제/Destroy
+- 시큐어코딩 연동
 - DialogSettings 비밀번호 복호화
-- Eclipse UI / 헤드리스 워크벤치
-- SR 필수 리포에 대한 서버 정책 우회
+- Eclipse UI
 
-## 4. FILES 양식
+## 4. 패치 디렉터리 레이아웃
 
-파일명 예: `twp-patch-YYYYMMDD-NN-FILES.txt`  
-인코딩: UTF-8  
-주석/헤더: `#`로 시작. 빈 줄 무시.
+```
+twp-patch-20261130-35/
+├── 1_src/src/twp/...
+├── 1_src/src/twpadm/...
+├── 2_db/                 # 있으면 경고
+├── *-FILES.txt
+└── README.md
+```
 
-### 헤더 (선택)
+## 5. `.env`
+
+프로젝트 루트 또는 `--env` 경로. 예:
+
+```
+ECLIPSE_WORKSPACE=/path/to/eclipse-ws
+SRC_ROOT=/path/to/소스루트
+DEVEYE_PASSWORD=secret
+# SRID=282
+```
+
+| 키 | 필수 | 설명 |
+|---|---|---|
+| `SRC_ROOT` | ✅ | 아래에 `src/` 있음. 덮어쓰기 대상 |
+| `ECLIPSE_WORKSPACE` | ✅ | DialogSettings 기준 (CLI `--workspace`가 있으면 우선) |
+| `DEVEYE_PASSWORD` | ✅* | dry-run 제외 필수 (`--password` 우선) |
+| `SRID` | 선택 | 기본 Work SR (`--srid` > FILES `# srid:` > env > `"0"`) |
+
+덮어쓰기:
+
+```
+{patch}/1_src/src/twp/...     →  {SRC_ROOT}/src/twp/...
+{patch}/1_src/src/twpadm/...  →  {SRC_ROOT}/src/twpadm/...
+```
+
+즉 `{patch}/1_src/src/` 내용을 `{SRC_ROOT}/src/` 아래로 병합 복사(동일 상대경로 덮어씀). FILES에 없는 파일도 `1_src/src`에 있으면 복사됨. checkin 대상은 FILES 줄만.
+
+## 6. `2_db` 경고 (선택 A)
+
+`{patch}/2_db`가 존재하고 파일이 1개 이상이면 stderr/stdout에:
+
+```
+[WARN] 2_db/ detected — run DB scripts BEFORE source checkin.
+  - 99_test.sql
+  - 99_test_rollback.sql
+```
+
+중단하지 않음. `--dry-run`에서도 동일 경고.
+
+## 7. FILES 양식
+
+인코딩 UTF-8. `#` 주석. 본문: `path\tcomment`.
 
 ```
 # patch: twp-patch-20261130-35
 # srid: 282
 # path	comment
-```
-
-- `# srid:` 가 있으면 CLI `--srid` 기본값으로 사용 (CLI 인자가 우선).
-- 코멘트 안의 `[282]` 는 이슈 표기일 뿐, SRID로 자동 파싱하지 않는다.
-
-### 본문
-
-구분자: **탭** (`\t`)
-
-```
-{projectRelativePath}\t{comment}
-```
-
-예시:
-
-```
-# patch: twp-patch-20261130-35
-# path	comment
 twp/main/java/geps/user/bbs/web/UserBbsCtrl.java	[282] System.out 삭제
-twp/main/java/geps/user/mber/web/UserMypageCtrl.java	[282] 세션 확인 3곳, needLoginJson
-twp/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFetchSize 100
 twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFetchSize 100
 ```
 
 | 필드 | 규칙 |
 |---|---|
-| path | DevEye/프로젝트 내부 경로. 첫 세그먼트 = 프로젝트명 (`twp` \| `twpadm`). `./`, `1_src/` 금지 |
-| comment | checkin 코멘트. 비어 있으면 해당 줄 **에러** |
+| path | 프로젝트 내부 경로. 첫 세그먼트 = `twp` \| `twpadm` |
+| comment | checkin 코멘트. 빈 값 = 에러 |
 
-### 경로 매핑
+### 경로 매핑 (덮어쓰기 이후)
 
 | 역할 | 값 |
 |---|---|
-| 프로젝트명 | path 첫 세그먼트. `--project-map twp=실제명` 으로 오버라이드 가능 |
-| VCS path | DialogSettings mapping 적용. 없으면 `remoteMountPoint + "/" + path` (중복 슬래시 정규화) |
-| 패치 로컬 파일 | `{patch-dir}/1_src/src/{path}` |
-| 워크스페이스 프로젝트 루트 | DialogSettings / Eclipse 프로젝트 위치 (설정 로드 시 확정) |
+| 프로젝트명 | path 첫 세그먼트 (`--project-map` 오버라이드) |
+| 워크스페이스 로컬 파일 | `{SRC_ROOT}/src/{path}` |
+| VCS path | mapping 또는 `remoteMountPoint + "/" + path` |
+| COMMIT 업로드 파일 | 워크스페이스 로컬 파일 (`SRC_ROOT` 쪽, 패치 직접 아님) |
 
-호환 파서(옵션): 구형 SHA 줄(`hash  ./1_src/src/{path}`)은 `./1_src/src/` 제거 후 path만 사용. comment는 별도 없으면 에러.
+## 8. CLI
 
-## 5. CLI
-
-이름: `devhands` (또는 `deveye-batch`)
+```
+devhands apply --patch /Users/.../twp-patch-20261130-35
+```
 
 ```
 devhands apply \
-  --workspace <eclipse-workspace> \
-  --patch-dir <패치루트> \
-  --files <FILES.txt> \
-  --password <pw> | env DEVEYE_PASSWORD \
+  --patch <패치루트> \
+  [--env .env] \
+  [--workspace <eclipse-ws>] \
+  [--files <FILES.txt>] \
+  [--password <pw>] \
   [--srid <id>] \
   [--project-map twp=Name1,twpadm=Name2] \
   [--mode all|checkout|checkin] \
+  [--skip-copy] \
   [--dry-run]
 ```
 
 | 인자 | 설명 |
 |---|---|
-| `--workspace` | Eclipse workspace. `dialog_settings.xml` 위치의 기준 |
-| `--patch-dir` | `1_src/` 가 있는 패치 폴더 |
-| `--files` | FILES.txt 경로 |
-| `--password` | DevEye 로그인 비밀번호 (필수) |
-| `--srid` | Work SR ID. 없으면 헤더 `# srid:`, 그래도 없으면 `"0"` |
-| `--mode` | `all`(기본) / `checkout` / `checkin` |
-| `--dry-run` | 파싱·매핑·대상만 출력, 서버 호출 없음 |
+| `--patch` | 패치 루트 (필수). `1_src`, 선택 `2_db`, FILES |
+| `--env` | `.env` 경로 (기본: cwd `.env`) |
+| `--workspace` | `.env`의 `ECLIPSE_WORKSPACE` 보다 우선 |
+| `--files` | 미지정 시 `{patch}/*-FILES.txt` 1개 자동 |
+| `--skip-copy` | 덮어쓰기 생략 (이미 반영된 트리) |
+| `--dry-run` | 경고·매핑·복사 예정만. LOCK/COMMIT/실제 복사 없음 |
 
-로그인 ID / host / port / repo / mount 는 DialogSettings에서 읽는다. 비밀번호만 CLI/env.
-
-## 6. 아키텍처
+## 9. 아키텍처
 
 ```
-┌─────────────┐     ┌──────────────┐     ┌─────────────────┐
-│ FilesParser │────▶│ PathMapper   │────▶│ DevEyeSession   │
-└─────────────┘     └──────────────┘     │  (VcsClient)    │
-                           ▲             └────────┬────────┘
-                           │                      │
-                  ┌────────┴────────┐             ▼
-                  │ DialogSettings  │      LOCK / COMMIT
-                  │ Reader          │
-                  └─────────────────┘
+--patch ──▶ DbWarn ──▶ SrcOverlay(1_src→SRC_ROOT) ──▶ FilesParser
+                                                         │
+                         DialogSettingsReader ◀──────────┤
+                                                         ▼
+                                              PathMapper → DevEyeSession
+                                                   LOCK / COMMIT
 ```
 
 ### 컴포넌트
 
-1. **FilesParser** — FILES.txt → `List<{projectKey, path, comment}>`
-2. **DialogSettingsReader** — 프로젝트 섹션에서 server, port, loginID, repositoryID, remoteMountPoint, localMountPoint, mappings
-3. **PathMapper** — path → (eclipseProject, vcsPath, patchLocalFile)
-4. **DevEyeSession** — connect/login/logout, LOCK, COMMIT 래핑 (`libs` JAR classpath)
-5. **ApplyCommand** — 모드별 오케스트레이션, 리포트
+1. **EnvConfig** — `.env` 로드
+2. **DbWarn** — `2_db` 경고(계속 진행)
+3. **SrcOverlay** — `1_src/src` → `SRC_ROOT/src` 복사
+4. **FilesParser** — FILES.txt
+5. **DialogSettingsReader** — 프로젝트 접속 정보
+6. **PathMapper** — path → vcsPath + `{SRC_ROOT}/src/{path}`
+7. **DevEyeSession** — LOCK/COMMIT
+8. **ApplyService** — 오케스트레이션 + 리포트
 
 ### 실행 흐름 (`--mode all`)
 
-1. FILES 파싱, 프로젝트별 그룹핑
-2. 프로젝트마다 DialogSettings 로드 → 로그인
-3. 파일마다:
-   1. 패치 로컬 파일 존재 확인
-   2. `LOCK(repoId, vcsPath, "0")`
-   3. `COMMIT(patchLocalFile, repoId, vcsPath, srid, false, comment)`
-4. 프로젝트 logout
-5. 요약 출력. 실패 1건 이상이면 exit ≠ 0
+1. `.env` 로드
+2. `2_db` 있으면 경고 + SQL 목록
+3. (dry-run/skip-copy 아니면) `1_src/src` → `SRC_ROOT/src` 덮어쓰기
+4. FILES 파싱
+5. 프로젝트별 로그인
+6. 파일마다: 로컬(`SRC_ROOT`) 존재 확인 → LOCK → COMMIT(로컬 파일, srid, comment)
+7. logout + 리포트. 실패 있으면 exit ≠ 0
 
-`checkout`만: 2번까지. `checkin`만: LOCK 생략하고 COMMIT만 (이미 checkout된 전제).
-
-### 오류 처리
-
-- 파싱 오류(탭/빈 코멘트/잘못된 path): 즉시 중단
-- 패치 파일 없음: 해당 파일 실패, 계속(또는 `--fail-fast`)
-- LOCK/COMMIT SCMException: 해당 파일 실패 기록, 기본은 계속 진행
-- 로그인 실패: 해당 프로젝트 전체 스킵/실패
-
-## 7. 설정 로드 세부
-
-경로 후보:
+## 10. 설정 로드 (DialogSettings)
 
 ```
 {workspace}/.metadata/.plugins/com.deveye.plugin/dialog_settings.xml
 ```
 
-프로젝트 섹션 키 = Eclipse 프로젝트명 (= path 첫 세그먼트 또는 `--project-map`).
+키: `server`, `port`, `loginID`, `repositoryID`, `remoteMountPoint`, `localMountPoint`, mappings.
 
-필요 키: `server`, `port`, `loginID`, `repositoryID`, `remoteMountPoint`, `localMountPoint`, (옵션) mapping sections `local`/`remote`.
+## 11. 의존성 / 빌드
 
-비밀번호는 DialogSettings의 `crypto`/`password`를 쓰지 않고 CLI 입력만 사용한다.
+Java 11 + Maven + picocli. `libs`에서 nested jar 추출해 classpath.
 
-## 8. 의존성 / 빌드
+## 12. 테스트
 
-- Java: 실행은 8+ 권장. DevEye 클라 바이트코드는 1.6 대상
-- Classpath: `libs/com.deveye.plugin_*.jar` 내부 `lib/com.deveye.client.vcs-*.jar`, `com.deveye.core-*.jar`, commons-net, commons-codec, jackson-*, slf4j, logback 등 추출 또는 fat 실행 스크립트
-- 빌드: 단순 Maven/Gradle 모듈 또는 `scripts/devhands` 셸 + `java -cp`
+- FilesParser / DialogSettingsReader / PathMapper 단위 테스트
+- SrcOverlay: temp dirs에 복사 검증
+- DbWarn: `2_db` 있을 때 메시지 포함, exit 계속
+- dry-run: 복사·SCM 미호출
 
-구현 플랜에서 빌드 방식 확정.
+## 13. 성공 기준
 
-## 9. 테스트
+1. `--patch`만으로 FILES 자동 찾고 `2_db` 경고 출력
+2. `SRC_ROOT/src`에 패치 소스 반영
+3. checkout→checkin이 파일별 코멘트와 함께 성공/실패 리포트
 
-- FilesParser: 샘플 `twp-patch-20261130-35-FILES.txt` 파싱
-- PathMapper: `twp/...` → project=`twp`, patch=`1_src/src/twp/...`
-- Dry-run: 실서버 없이 매핑 검증
-- (가능 시) 로컬 mock / 통합은 실서버 자격 있을 때만
-
-## 10. 성공 기준
-
-1. 확정 FILES 양식으로 목록을 주면 dry-run에서 twp/twpadm 매핑이 맞다
-2. 실서버에서 `all` 모드로 checkout→checkin이 파일별 코멘트와 함께 반영된다
-3. 실패 파일과 성공 파일이 리포트에 구분된다
-
-## 11. 결정 로그
+## 14. 결정 로그
 
 | 결정 | 선택 |
 |---|---|
-| 런타임 | 독립 Java CLI + libs JAR |
-| 설정 | Eclipse DialogSettings (B) |
-| 목록 | 로컬 상대 = 프로젝트 내부 path (`twp/main/...`) |
+| 입력 | 패치 디렉터리 (`--patch`) |
+| 소스 루트 | `.env` `SRC_ROOT` |
+| 덮어쓰기 | `1_src/src` → `SRC_ROOT/src` |
+| `2_db` | 경고만, 계속 (A) |
+| checkin 파일 | 덮어쓴 `SRC_ROOT` 쪽 |
 | 프로젝트 | twp / twpadm 각각 |
-| 범위 | `1_src`만 |
-| 코멘트 | 파일별 (탭 구분) |
-| SR | checkout 없음 / checkin은 `--srid` 또는 `"0"` |
+| 코멘트 | 파일별 탭 구분 |
+| SR | checkout 없음 / checkin `--srid` 또는 `"0"` |
