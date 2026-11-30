@@ -76,7 +76,6 @@ DEVEYE_PASSWORD=secret
 | `SRC_ROOT` | ✅ | 아래에 `src/` 있음. 덮어쓰기 대상 |
 | `ECLIPSE_WORKSPACE` | ✅ | DialogSettings 기준 (CLI `--workspace`가 있으면 우선) |
 | `DEVEYE_PASSWORD` | ✅* | dry-run 제외 필수 (`--password` 우선) |
-| `SRID` | 선택 | 기본 Work SR (`--srid` > FILES `# srid:` > env > `"0"`) |
 
 덮어쓰기:
 
