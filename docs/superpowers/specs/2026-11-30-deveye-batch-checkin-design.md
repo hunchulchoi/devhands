@@ -196,7 +196,8 @@ devhands apply \
 
 ## 11. 의존성 / 빌드
 
-Java 11 + Maven + picocli. `libs`에서 nested jar 추출해 classpath.
+Java **8 (1.8)** + Maven + picocli. `libs`에서 nested jar 추출해 classpath.  
+언어 제약: `record` / text block / switch expression / `var` 사용 금지.
 
 ## 12. 테스트
 

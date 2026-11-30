@@ -6,10 +6,11 @@
 
 **Architecture:** Maven Java 11 app. Env + overlay + parsers are pure/unit-tested. `DevEyeSession` wraps `VcsClient`. `ApplyService` runs: DbWarn → SrcOverlay → parse → per-project LOCK/COMMIT. Checkin uploads files from `{SRC_ROOT}/src/{path}` after overlay.
 
-**Tech Stack:** Java 11, Maven, JUnit 5, picocli, DevEye jars under `libs/`.
+**Tech Stack:** Java 8 (`1.8`), Maven, JUnit 5, picocli, DevEye jars under `libs/`.
 
 ## Global Constraints
 
+- **Java 8 only:** `maven.compiler.source/target=1.8`. No `record`, no text blocks, no switch expressions, no `var`.
 - Spec: `docs/superpowers/specs/2026-11-30-deveye-batch-checkin-design.md`
 - Primary input: `--patch <twp-patch-...>`
 - `.env`: `SRC_ROOT`, `ECLIPSE_WORKSPACE`, `DEVEYE_PASSWORD`, optional `SRID`
