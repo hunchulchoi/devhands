@@ -18,9 +18,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Orchestrates: DbWarn -> parse -> per project (login, SRID resolve, LOCK / mark ADD) -> overlay ->
@@ -95,11 +97,15 @@ public final class ApplyService {
       list.add(entry);
     }
 
+    // One prompt for whole apply(): per-project stdin readers would swallow buffered input.
+    ConfirmPrompt prompt =
+        req.getConfirmPrompt() != null ? req.getConfirmPrompt() : new StdinConfirmPrompt();
+
     List<ProjectRun> runs = new ArrayList<ProjectRun>();
     try {
       // 3. Per project: session, SRID, LOCK / ADD candidate
       for (Map.Entry<String, List<FileEntry>> e : byProject.entrySet()) {
-        ProjectRun run = prepareProject(req, parsed, e.getKey(), e.getValue(), report);
+        ProjectRun run = prepareProject(req, parsed, prompt, e.getKey(), e.getValue(), report);
         if (run != null) {
           runs.add(run);
         }
@@ -148,11 +154,13 @@ public final class ApplyService {
   private ProjectRun prepareProject(
       ApplyRequest req,
       FilesParser.ParseResult parsed,
+      ConfirmPrompt prompt,
       String projectKey,
       List<FileEntry> entries,
       ApplyReport report) {
     ApplyMode mode = req.getMode();
     DevEyeOps ops = null;
+    Set<FileEntry> alreadyFailed = new HashSet<FileEntry>();
     try {
       String eclipseProject = PathMapper.resolveEclipseProject(projectKey, req.getProjectMap());
       ProjectConfigLoader loader =
@@ -164,6 +172,7 @@ public final class ApplyService {
         try {
           items.add(new Item(PathMapper.map(entry, cfg, req.getEnv().getSrcRoot())));
         } catch (IllegalArgumentException ex) {
+          alreadyFailed.add(entry);
           report.addRow(
               new Row(projectKey, entry.getPath(), "", Action.SETUP, Status.FAIL, ex.getMessage()));
         }
@@ -176,7 +185,7 @@ public final class ApplyService {
           req.getSessionFactory() != null ? req.getSessionFactory() : defaultFactory();
       ops = factory.open(cfg, resolvePassword(req));
 
-      String srid = resolveSrid(req, parsed, projectKey, ops);
+      String srid = resolveSrid(req, parsed, prompt, projectKey, ops);
       report.putResolvedSrid(projectKey, srid);
 
       ProjectRun run = new ProjectRun(projectKey, srid, ops);
@@ -186,9 +195,9 @@ public final class ApplyService {
       }
       return run;
     } catch (AbortException ex) {
-      abortProject(projectKey, entries, ex.getMessage(), report);
+      abortProject(projectKey, entries, alreadyFailed, ex.getMessage(), report);
     } catch (Exception ex) {
-      abortProject(projectKey, entries, describe(ex), report);
+      abortProject(projectKey, entries, alreadyFailed, describe(ex), report);
     }
     closeQuietly(ops, report);
     return null;
@@ -310,7 +319,11 @@ public final class ApplyService {
   // ---------- SRID ----------
 
   private String resolveSrid(
-      ApplyRequest req, FilesParser.ParseResult parsed, String projectKey, DevEyeOps ops)
+      ApplyRequest req,
+      FilesParser.ParseResult parsed,
+      ConfirmPrompt prompt,
+      String projectKey,
+      DevEyeOps ops)
       throws Exception {
     List<SrSummary> candidates = ops.listMyDevSrs();
     String explicit = explicitSrid(req, parsed, projectKey);
@@ -357,8 +370,6 @@ public final class ApplyService {
     if (req.isAutoConfirm()) {
       return only.getSrid().trim();
     }
-    ConfirmPrompt prompt =
-        req.getConfirmPrompt() != null ? req.getConfirmPrompt() : new StdinConfirmPrompt();
     boolean yes =
         prompt.confirm(
             "Project '" + projectKey + "': no SRID in FILES header. SR " + only
@@ -397,9 +408,16 @@ public final class ApplyService {
   // ---------- helpers ----------
 
   private static void abortProject(
-      String projectKey, List<FileEntry> entries, String message, ApplyReport report) {
+      String projectKey,
+      List<FileEntry> entries,
+      Set<FileEntry> alreadyFailed,
+      String message,
+      ApplyReport report) {
     report.addMessage("ERROR [" + projectKey + "] " + message);
     for (FileEntry entry : entries) {
+      if (alreadyFailed.contains(entry)) {
+        continue;
+      }
       report.addRow(new Row(projectKey, entry.getPath(), "", Action.SETUP, Status.FAIL, message));
     }
   }

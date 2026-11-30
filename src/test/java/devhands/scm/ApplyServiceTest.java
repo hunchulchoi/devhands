@@ -602,4 +602,33 @@ class ApplyServiceTest {
     assertTrue(report.hasFailures());
     assertTrue(messagesContain(report, "login failed"));
   }
+
+  @Test
+  void twoProjects_defaultStdinPrompt_reusedAcrossProjects() throws Exception {
+    files(
+        "",
+        "twp/main/java/A.java\t[282] a",
+        "twpadm/main/java/C.java\t[283] c");
+    patchFile("twp/main/java/A.java", "newA");
+    patchFile("twpadm/main/java/C.java", "newC");
+
+    java.io.InputStream origIn = System.in;
+    java.io.PrintStream origOut = System.out;
+    System.setIn(new java.io.ByteArrayInputStream("y\ny\n".getBytes(StandardCharsets.UTF_8)));
+    System.setOut(new java.io.PrintStream(new java.io.ByteArrayOutputStream()));
+    ApplyReport report;
+    try {
+      ApplyRequest req = request(ApplyMode.ALL);
+      req.setConfirmPrompt(null); // default stdin prompt
+      report = new ApplyService().apply(req);
+    } finally {
+      System.setIn(origIn);
+      System.setOut(origOut);
+    }
+
+    assertFalse(report.hasFailures());
+    assertEquals("282", report.getResolvedSrids().get("twp"));
+    assertEquals("283", report.getResolvedSrids().get("twpadm"));
+    assertEquals(4, mutations().size());
+  }
 }
