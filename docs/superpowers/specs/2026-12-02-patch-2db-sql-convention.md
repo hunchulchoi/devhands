@@ -68,14 +68,14 @@ twp-patch-YYYYMMDD-NN/
 ## 3. 작성 규칙 (Claude에게 줄 때 그대로)
 
 ### 공통
-1. 타깃 DB 방언을 명시하라 (GEPS는 보통 **PostgreSQL**). 방언에 맞는 문법만 쓸 것.
-2. 한 문장 끝은 `;`. 파일 마지막에도 `;` 권장.
-3. 트랜잭션: 가능하면 파일 단위로 원자적. PostgreSQL은 DDL도 트랜잭션 가능 — `BEGIN;` / `COMMIT;` 사용 가능하면 사용.
+1. 타깃 DB 방언은 **Oracle**. Oracle SQL/PL·SQL만 쓸 것. (PostgreSQL 문법 금지)
+2. 문장 끝 `;`. SQL*Plus 전용 명령(`/` 단독 줄, `WHENEVER`, `SET`)은 러너가 지원하는 범위만 — **기본은 JDBC로 세미콜론 분리 실행**. 복잡한 PL/SQL은 `BEGIN ... END;` 블록 하나.
+3. 트랜잭션: Oracle에서 **DDL은 암묵 커밋**. DML만 `COMMIT`/`ROLLBACK` 의미 있음. ddl 파일에 불필요한 `COMMIT` 남발 말 것.
 4. **멱등(idempotent) 선호**: 두 번 돌려도 깨지지 않게  
-   - `CREATE TABLE IF NOT EXISTS`  
-   - `ADD COLUMN IF NOT EXISTS` (PG 11+)  
-   - 데이터는 `INSERT ... ON CONFLICT DO NOTHING` 또는 존재 검사
-5. 환경 고유 값(서버명, 절대경로) 금지. 스키마/테이블만.
+   - 컬럼 추가: `ALTER TABLE ... ADD (...)` 를 PL/SQL에서 `DUP_COLUMN`/`ORA-01430` 무시  
+   - 테이블 생성: 존재 시 스킵하는 PL/SQL  
+   - 데이터: `MERGE` 또는 `INSERT WHERE NOT EXISTS`
+5. 환경 고유 값(서버명, 절대경로) 금지. 스키마/테이블만. 스키마는 필요 시 명시, 기본은 접속 유저 스키마.
 6. 비밀번호·시크릿 SQL에 넣지 말 것.
 7. 주석은 `--` 한 줄. 파일 상단에 목적 1~3줄.
 
@@ -94,15 +94,15 @@ twp-patch-YYYYMMDD-NN/
 - **추천 패턴 (명확)**:
 
 ```sql
--- 기대: 컬럼 존재
+-- 기대: 컬럼 존재 (Oracle)
 SELECT 1
-FROM information_schema.columns
-WHERE table_schema = 'public'
-  AND table_name = 'tcamp_rsvt'
-  AND column_name = 'add_rsvt_yn';
+FROM user_tab_columns
+WHERE table_name = 'TCAMP_RSVT'
+  AND column_name = 'ADD_RSVT_YN';
 
 -- 위 SELECT가 0행이면 실패로 처리하게 러너가 검사한다.
 -- (러너 계약: verify의 각 "assert select"는 최소 1행)
+-- Oracle 식별자는 미인용 시 대문자로 저장됨에 맞출 것.
 ```
 
 작성 시 Claude는 **“verify의 각 검사 SELECT는 성공 시 반드시 1행 이상”** 으로 맞출 것.  
@@ -110,8 +110,8 @@ WHERE table_schema = 'public'
 
 ### `.rollback.sql`
 - ddl의 역순으로 되돌리기.
-- 컬럼 추가 → `DROP COLUMN IF EXISTS`
-- 테이블 추가 → `DROP TABLE IF EXISTS` (데이터 손실 주석 필수)
+- 컬럼 추가 → `ALTER TABLE ... DROP COLUMN ...` (없으면 ORA 무시 PL/SQL)
+- 테이블 추가 → `DROP TABLE ...` (데이터 손실 주석 필수; 없으면 무시)
 - 데이터 INSERT → 같은 키로 DELETE
 - **완벽한 롤백이 불가능하면** 파일 상단에 `WARNING: 부분 롤백만 가능. ...` 쓰고, 가능한 범위만 작성.
 
@@ -122,7 +122,7 @@ WHERE table_schema = 'public'
 아래를 복사해 요구사항만 채운다.
 
 ```
-GEPS/PostgreSQL 패치용 2_db SQL 3종을 만들어라.
+GEPS/Oracle 패치용 2_db SQL 3종을 만들어라.
 
 패치 id/shortname: <예: 65_tcamp_add_rsvt>
 변경 요약:
@@ -133,8 +133,9 @@ GEPS/PostgreSQL 패치용 2_db SQL 3종을 만들어라.
   - 2_db/<id>_<shortname>.ddl.sql
   - 2_db/<id>_<shortname>.verify.sql
   - 2_db/<id>_<shortname>.rollback.sql
-- PostgreSQL, 멱등 가능한 한 지킬 것
-- verify: 성공 시 각 검사 SELECT가 1행 이상
+- Oracle SQL/PL·SQL만. PostgreSQL 문법 금지
+- 멱등 가능한 한 지킬 것 (ORA-01430 등 무시 PL/SQL)
+- verify: user_tab_columns 등, 성공 시 각 검사 SELECT 1행 이상, 식별자 대문자
 - verify는 ddl 적용 전에는 실패, 적용 후에는 성공해야 함
   (러너가 ddl 전에 verify 돌려 이미 있으면 스킵)
 - rollback: ddl 역순, 불가능하면 WARNING 주석
