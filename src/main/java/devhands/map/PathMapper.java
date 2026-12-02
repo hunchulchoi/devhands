@@ -40,6 +40,14 @@ public final class PathMapper {
    * (twp and twpadm checked out in separate folders). VCS path is unchanged.
    */
   public static MappedFile mapInto(FileEntry entry, ProjectConfig cfg, Path projectDir) {
+    return mapInto(entry, cfg, projectDir, null);
+  }
+
+  /**
+   * @param vcsSubdir if non-null, VCS path = remoteMountPoint/vcsSubdir/<path without project key>
+   *     (mappings ignored); null keeps the old rule
+   */
+  public static MappedFile mapInto(FileEntry entry, ProjectConfig cfg, Path projectDir, String vcsSubdir) {
     if (entry == null || cfg == null || projectDir == null) {
       throw new IllegalArgumentException("entry, cfg and projectDir must not be null");
     }
@@ -51,8 +59,20 @@ public final class PathMapper {
     if (rest.isEmpty() || !local.toAbsolutePath().normalize().startsWith(base)) {
       throw new IllegalArgumentException("Entry path escapes project dir: " + entry.getPath());
     }
-    String vcsPath = resolveVcsPath(relPath, cfg.getRemoteMountPoint(), cfg.getMappings());
+    String vcsPath =
+        vcsSubdir == null
+            ? resolveVcsPath(relPath, cfg.getRemoteMountPoint(), cfg.getMappings())
+            : join(cfg.getRemoteMountPoint(), vcsSubdir.trim().isEmpty() ? rest : vcsSubdir.trim() + "/" + rest);
     return new MappedFile(entry, cfg.getProjectName(), vcsPath, local);
+  }
+
+  /** CLI map first, then env map (PROJECT_<KEY>), else the key itself. */
+  public static String resolveEclipseProject(
+      String projectKey, Map<String, String> cliMap, Map<String, String> envMap) {
+    if (cliMap != null && projectKey != null && cliMap.containsKey(projectKey.trim())) {
+      return resolveEclipseProject(projectKey, cliMap);
+    }
+    return resolveEclipseProject(projectKey, envMap);
   }
 
   public static String resolveEclipseProject(String projectKey, Map<String, String> projectMap) {

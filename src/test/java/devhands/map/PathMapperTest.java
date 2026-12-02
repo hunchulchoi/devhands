@@ -248,4 +248,29 @@ class PathMapperTest {
         IllegalArgumentException.class,
         () -> PathMapper.mapInto(new FileEntry("twpadm", "twpadm/../x/A.java", "c"), cfg, Paths.get("/ws/twpadm")));
   }
+
+  @Test
+  void mapIntoWithVcsSubdirDropsProjectKeyFromVcsPath() {
+    FileEntry entry = new FileEntry("twpadm", "twpadm/main/java/A.java", "c");
+    ProjectConfig cfg =
+        new ProjectConfig(
+            "twp_admin", "h", 1, "u", "R", "/geps-twpadm", "", Collections.<Mapping>emptyList());
+    MappedFile m = PathMapper.mapInto(entry, cfg, Paths.get("/ws/twp_admin/src"), "src");
+    assertEquals(Paths.get("/ws/twp_admin/src/main/java/A.java"), m.getWorkspaceLocalFile());
+    assertEquals("/geps-twpadm/src/main/java/A.java", m.getVcsPath());
+    assertEquals(
+        "/geps-twpadm/main/java/A.java",
+        PathMapper.mapInto(entry, cfg, Paths.get("/ws/twp_admin/src"), "").getVcsPath());
+  }
+
+  @Test
+  void eclipseProjectCliMapWinsOverEnvMap() {
+    java.util.Map<String, String> env = new java.util.HashMap<String, String>();
+    env.put("twpadm", "twp_admin");
+    java.util.Map<String, String> cli = new java.util.HashMap<String, String>();
+    assertEquals("twp_admin", PathMapper.resolveEclipseProject("twpadm", cli, env));
+    assertEquals("twp", PathMapper.resolveEclipseProject("twp", cli, env));
+    cli.put("twpadm", "X");
+    assertEquals("X", PathMapper.resolveEclipseProject("twpadm", cli, env));
+  }
 }

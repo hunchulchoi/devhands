@@ -180,7 +180,8 @@ public final class ApplyService {
     DevEyeOps ops = null;
     Set<FileEntry> alreadyFailed = new HashSet<FileEntry>();
     try {
-      String eclipseProject = PathMapper.resolveEclipseProject(projectKey, req.getProjectMap());
+      String eclipseProject =
+          PathMapper.resolveEclipseProject(projectKey, req.getProjectMap(), req.getEnv().getProjectNames());
       ProjectConfigLoader loader =
           req.getConfigLoader() != null ? req.getConfigLoader() : defaultLoader();
       ProjectConfig cfg = loader.load(req.getEnv().getEclipseWorkspace(), eclipseProject);
@@ -188,7 +189,8 @@ public final class ApplyService {
       List<Item> items = new ArrayList<Item>();
       for (FileEntry entry : entries) {
         try {
-          items.add(new Item(PathMapper.mapInto(entry, cfg, req.getEnv().projectDir(projectKey))));
+          items.add(new Item(PathMapper.mapInto(
+              entry, cfg, req.getEnv().projectDir(projectKey), req.getEnv().vcsSubdir(projectKey))));
         } catch (IllegalArgumentException ex) {
           alreadyFailed.add(entry);
           report.addRow(

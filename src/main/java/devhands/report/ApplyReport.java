@@ -71,7 +71,9 @@ public final class ApplyReport {
 
     @Override
     public String toString() {
-      return "[" + status + "] " + action + " " + path + (message.isEmpty() ? "" : " - " + message);
+      // VCS path shown so a dry-run reveals wrong mount/subdir before LOCK/COMMIT
+      return "[" + status + "] " + action + " " + path + (vcsPath.isEmpty() ? "" : " -> " + vcsPath)
+          + (message.isEmpty() ? "" : " - " + message);
     }
   }
 

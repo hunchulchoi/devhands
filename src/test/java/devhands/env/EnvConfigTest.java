@@ -61,4 +61,26 @@ class EnvConfigTest {
     assertEquals(Paths.get("/data/srcroot/src/twp"), c.projectDir("twp"));
     assertEquals(Paths.get("/ws/twpadm"), c.projectDir("twpadm"));
   }
+
+  @Test
+  void loadsProjectNamesAndVcsSubdir() throws Exception {
+    Path env = dir.resolve(".env");
+    Files.write(
+        env,
+        ("SRC_ROOT_TWP=/ws/twp/src\n" + "SRC_ROOT_TWPADM=/ws/twp_admin/src\n" + "ECLIPSE_WORKSPACE=/ws\n"
+                + "PROJECT_TWPADM=twp_admin\n" + "VCS_SUBDIR=src\n" + "VCS_SUBDIR_OTHER=\n")
+            .getBytes("UTF-8"));
+    EnvConfig c = EnvConfig.load(env);
+    assertEquals("twp_admin", c.getProjectNames().get("twpadm"));
+    assertEquals(null, c.getProjectNames().get("twp"));
+    assertEquals("src", c.vcsSubdir("twp"));
+    assertEquals("", c.vcsSubdir("other"));
+  }
+
+  @Test
+  void vcsSubdirNullWhenNotSet() throws Exception {
+    Path env = dir.resolve(".env");
+    Files.write(env, ("SRC_ROOT=/r\n" + "ECLIPSE_WORKSPACE=/ws\n").getBytes("UTF-8"));
+    assertEquals(null, EnvConfig.load(env).vcsSubdir("twp"));
+  }
 }

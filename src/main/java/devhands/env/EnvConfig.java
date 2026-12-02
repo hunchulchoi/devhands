@@ -18,6 +18,27 @@ public final class EnvConfig {
   private final String srid;
   /** project key (lower case) -> project dir (SRC_ROOT_<KEY>), the folder that holds main/ etc. */
   private final Map<String, Path> projectRoots;
+  /** project key (lower case) -> Eclipse project name (PROJECT_<KEY>) */
+  private Map<String, String> projectNames = Collections.emptyMap();
+  /** VCS_SUBDIR (all projects) and VCS_SUBDIR_<KEY> */
+  private String vcsSubdirAll;
+  private Map<String, String> vcsSubdirs = Collections.emptyMap();
+
+  /** PROJECT_<KEY>: Eclipse project name per project key. --project-map wins. */
+  public Map<String, String> getProjectNames() {
+    return projectNames;
+  }
+
+  /**
+   * Folder under the remote mount point that holds a project's files (e.g. "src" for
+   * $/geps-twp/src/main/...). When set, the project key is dropped from the VCS path.
+   *
+   * @return VCS_SUBDIR_<KEY>, else VCS_SUBDIR, else null (old rule: remoteMountPoint/<path>)
+   */
+  public String vcsSubdir(String projectKey) {
+    String key = projectKey == null ? "" : projectKey.trim().toLowerCase(Locale.ROOT);
+    return vcsSubdirs.containsKey(key) ? vcsSubdirs.get(key) : vcsSubdirAll;
+  }
 
   public EnvConfig(Path srcRoot, Path eclipseWorkspace, String password, String srid) {
     this(srcRoot, eclipseWorkspace, password, srid, null);
@@ -101,9 +122,16 @@ public final class EnvConfig {
     String srcRoot = values.get("SRC_ROOT");
     String workspace = values.get("ECLIPSE_WORKSPACE");
     Map<String, Path> roots = new HashMap<String, Path>();
+    Map<String, String> names = new HashMap<String, String>();
+    Map<String, String> subdirs = new HashMap<String, String>();
     for (Map.Entry<String, String> e : values.entrySet()) {
-      if (e.getKey().startsWith("SRC_ROOT_") && !e.getValue().isEmpty()) {
-        roots.put(e.getKey().substring("SRC_ROOT_".length()).toLowerCase(Locale.ROOT), Paths.get(e.getValue()));
+      String k = e.getKey();
+      if (k.startsWith("SRC_ROOT_") && !e.getValue().isEmpty()) {
+        roots.put(k.substring("SRC_ROOT_".length()).toLowerCase(Locale.ROOT), Paths.get(e.getValue()));
+      } else if (k.startsWith("PROJECT_") && !e.getValue().isEmpty()) {
+        names.put(k.substring("PROJECT_".length()).toLowerCase(Locale.ROOT), e.getValue());
+      } else if (k.startsWith("VCS_SUBDIR_")) {
+        subdirs.put(k.substring("VCS_SUBDIR_".length()).toLowerCase(Locale.ROOT), e.getValue());
       }
     }
     boolean noCommon = srcRoot == null || srcRoot.isEmpty();
@@ -114,7 +142,11 @@ public final class EnvConfig {
 
     String password = values.containsKey("DEVEYE_PASSWORD") ? values.get("DEVEYE_PASSWORD") : "";
     String srid = values.containsKey("SRID") ? values.get("SRID") : "";
-    return new EnvConfig(noCommon ? null : Paths.get(srcRoot), Paths.get(workspace), password, srid, roots);
+    EnvConfig c = new EnvConfig(noCommon ? null : Paths.get(srcRoot), Paths.get(workspace), password, srid, roots);
+    c.projectNames = Collections.unmodifiableMap(names);
+    c.vcsSubdirs = Collections.unmodifiableMap(subdirs);
+    c.vcsSubdirAll = values.get("VCS_SUBDIR");
+    return c;
   }
 
   private static String stripQuotes(String value) {

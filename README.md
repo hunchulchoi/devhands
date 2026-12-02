@@ -62,6 +62,22 @@ DEVEYE_PASSWORD=secret
 | `ECLIPSE_WORKSPACE` | O | DialogSettings 위치 (`--workspace`가 우선) |
 | `DEVEYE_PASSWORD` | O | `--password`가 우선. 비어 있으면 에러 (dry-run 포함) |
 
+| `PROJECT_<PROJECT>` | | FILES 프로젝트 키 → Eclipse 프로젝트명. 예: `PROJECT_TWPADM=twp_admin`. `--project-map`이 우선 |
+| `VCS_SUBDIR` / `VCS_SUBDIR_<PROJECT>` | | 지정하면 VCS 경로 = `remoteMountPoint/<VCS_SUBDIR>/<path에서 프로젝트 키 뺀 나머지>` (mapping 무시). 없으면 예전 규칙 |
+
+### GEPS 개발 PC (Eclipse 프로젝트 `twp`=`$/geps-twp`, `twp_admin`=`$/geps-twpadm`, 각각 안에 `src/`)
+
+```
+PROJECT_TWP=twp
+PROJECT_TWPADM=twp_admin
+SRC_ROOT_TWP=C:/.../workspace/twp/src
+SRC_ROOT_TWPADM=C:/.../workspace/twp_admin/src
+VCS_SUBDIR=src
+```
+
+`twpadm/main/java/A.java` → 로컬 `.../twp_admin/src/main/java/A.java`, VCS `{twp_admin의 remoteMountPoint}/src/main/java/A.java`.
+**처음에는 `--dry-run`으로 각 줄의 `-> VCS 경로`가 DevEye에서 보이는 경로와 같은지, 있는 파일이 `ADDFILE`이 아니라 `LOCK`으로 나오는지 확인한다.**
+
 `SRC_ROOT`와 `SRC_ROOT_<PROJECT>` 중 하나는 있어야 한다. twp·twpadm을 따로 체크아웃했으면 둘 다 적는다:
 
 ```
