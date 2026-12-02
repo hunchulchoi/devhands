@@ -126,6 +126,57 @@ class OracleSqlRunnerTest {
   }
 
   @Test
+  void slashLineAfterUnindentedEndIsDiscarded() throws IOException {
+    FakeExecutor ex = new FakeExecutor();
+    new OracleSqlRunner()
+        .runScript(
+            ex, sql("BEGIN\n  NULL;\nEND;\n/\nSELECT 1 FROM DUAL;\n"), false);
+    assertEquals(2, ex.executed.size());
+    assertEquals("BEGIN\n  NULL;\nEND;", ex.executed.get(0));
+    assertEquals("SELECT 1 FROM DUAL", ex.executed.get(1));
+  }
+
+  @Test
+  void oneLineBlockAfterPrecedingStatementEndsAtEnd() throws IOException {
+    FakeExecutor ex = new FakeExecutor();
+    new OracleSqlRunner()
+        .runScript(
+            ex,
+            sql("ALTER TABLE T ADD (C NUMBER);\nBEGIN NULL; END;\nUPDATE T SET C = 1 WHERE ID = 1;\n"),
+            false);
+    assertEquals(
+        Arrays.asList(
+            "ALTER TABLE T ADD (C NUMBER)", "BEGIN NULL; END;", "UPDATE T SET C = 1 WHERE ID = 1"),
+        ex.executed);
+  }
+
+  @Test
+  void oneLineBlockInsideProcedureBodyEndsAtEnd() throws IOException {
+    FakeExecutor ex = new FakeExecutor();
+    new OracleSqlRunner()
+        .runScript(ex, sql("CREATE OR REPLACE PROCEDURE p AS\nBEGIN NULL; END;\nSELECT 1 FROM DUAL;"), false);
+    assertEquals(2, ex.executed.size());
+    assertEquals("SELECT 1 FROM DUAL", ex.executed.get(1));
+  }
+
+  @Test
+  void unindentedEndIfDoesNotCloseBlock() throws IOException {
+    FakeExecutor ex = new FakeExecutor();
+    new OracleSqlRunner()
+        .runScript(ex, sql("BEGIN\nIF 1 = 1 THEN\n  NULL;\nEND IF;\nNULL;\nEND;\nSELECT 1 FROM DUAL;"), false);
+    assertEquals(2, ex.executed.size());
+    assertTrue(ex.executed.get(0).contains("END IF;"));
+    assertTrue(ex.executed.get(0).trim().endsWith("END;"));
+  }
+
+  @Test
+  void optimizerHintKept() throws IOException {
+    FakeExecutor ex = new FakeExecutor();
+    new OracleSqlRunner().runScript(ex, sql("SELECT /*+ INDEX(t i) */ 1 FROM T t;"), false);
+    assertEquals("SELECT /*+ INDEX(t i) */ 1 FROM T t", ex.executed.get(0));
+  }
+
+  @Test
   void plsqlBlockTerminatedBySlashLine() throws IOException {
     FakeExecutor ex = new FakeExecutor();
     new OracleSqlRunner()

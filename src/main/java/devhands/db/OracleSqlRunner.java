@@ -31,6 +31,10 @@ import java.util.regex.Pattern;
  *       PACKAGE|TRIGGER|TYPE is one unit, ended by a line containing only {@code /}, or by an
  *       unindented {@code END[ name];} line, or by EOF. Keep inner END lines indented. Trailing
  *       {@code END;} is kept (required by Oracle).
+ *   <li>Inner {@code END IF;} / {@code END LOOP;} / {@code END CASE;} never end a block, but a
+ *       nested plain {@code END;} at column 0 would end it early: indent nested blocks. A {@code /}
+ *       line right after a closed block is discarded.
+ *   <li>Optimizer hints ({@code /*+ ... *}{@code /}) are kept; other comments are stripped.
  *   <li>No SQL*Plus commands (SET, WHENEVER, ...). q-quote literals {@code q'[..]'} unsupported.
  * </ul>
  */
@@ -41,10 +45,15 @@ public class OracleSqlRunner {
           "^(BEGIN|DECLARE|CREATE\\s+(OR\\s+REPLACE\\s+)?(EDITIONABLE\\s+|NONEDITIONABLE\\s+)?"
               + "(PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\\b).*",
           Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+  /** END[ label]; but not END IF / END LOOP / END CASE. */
+  private static final String END_TAIL =
+      "END(?!\\s+(IF|LOOP|CASE)\\b)(\\s+[A-Za-z_][\\w$#]*)?\\s*;";
   private static final Pattern ONE_LINE_END =
-      Pattern.compile("\\bEND(\\s+[A-Za-z_][\\w$#]*)?\\s*;$", Pattern.CASE_INSENSITIVE);
+      Pattern.compile("\\b" + END_TAIL + "$", Pattern.CASE_INSENSITIVE);
   private static final Pattern BLOCK_END_LINE =
-      Pattern.compile("^END(\\s+[A-Za-z_][\\w$#]*)?\\s*;\\s*$", Pattern.CASE_INSENSITIVE);
+      Pattern.compile("^" + END_TAIL + "$", Pattern.CASE_INSENSITIVE);
+  private static final Pattern ONE_LINE_BLOCK =
+      Pattern.compile("^(BEGIN|DECLARE)\\b.*\\b" + END_TAIL + "$", Pattern.CASE_INSENSITIVE);
 
   public ScriptResult runScript(Connection c, Path sqlFile, boolean verifyMode) {
     return runScript(new JdbcStatementExecutor(c), sqlFile, verifyMode);
@@ -104,8 +113,13 @@ public class OracleSqlRunner {
       // block comment
       if (ch == '/' && i + 1 < len && text.charAt(i + 1) == '*') {
         int end = text.indexOf("*/", i + 2);
-        i = end < 0 ? len : end + 2;
-        cur.append(' ');
+        int stop = end < 0 ? len : end + 2;
+        if (i + 2 < len && text.charAt(i + 2) == '+') {
+          cur.append(text, i, stop); // optimizer hint
+        } else {
+          cur.append(' ');
+        }
+        i = stop;
         continue;
       }
       // quoted string / identifier
@@ -146,6 +160,10 @@ public class OracleSqlRunner {
         i++;
         continue;
       }
+      if (ch == '/' && !plsql && cur.toString().trim().isEmpty() && isSlashLine(text, i)) {
+        i++; // stray terminator after an already-closed block
+        continue;
+      }
       if (ch == '/' && plsql && isSlashLine(text, i)) {
         String stmt = cur.toString().trim();
         cur.setLength(0);
@@ -176,16 +194,18 @@ public class OracleSqlRunner {
   }
 
   private static boolean endsWithBlockEndLine(StringBuilder cur) {
-    int nl = cur.lastIndexOf("\n");
-    String line = cur.substring(nl + 1);
-    if (nl < 0) {
-      // whole block on one line: "BEGIN NULL; END;"
-      return ONE_LINE_END.matcher(line).find();
+    String all = cur.toString();
+    String trimmed = all.trim();
+    if (trimmed.indexOf('\n') < 0) {
+      // whole statement on one line: "BEGIN NULL; END;"
+      return ONE_LINE_END.matcher(trimmed).find();
     }
+    String line = all.substring(all.lastIndexOf('\n') + 1);
     if (line.isEmpty() || Character.isWhitespace(line.charAt(0))) {
-      return false;
+      return false; // indented line: nested block, keep going
     }
-    return BLOCK_END_LINE.matcher(line.trim()).matches() && line.equals(line.trim());
+    String l = line.trim();
+    return BLOCK_END_LINE.matcher(l).matches() || ONE_LINE_BLOCK.matcher(l).matches();
   }
 
   /** '/' alone on its line (only whitespace around). */
