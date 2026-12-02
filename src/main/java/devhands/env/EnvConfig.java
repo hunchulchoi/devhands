@@ -24,6 +24,13 @@ public final class EnvConfig {
   private String vcsSubdirAll;
   private Map<String, String> vcsSubdirs = Collections.emptyMap();
 
+  /** All .env key/values as read (for the test command: MAVEN_HOME, ORACLE_JDBC_URL ...). */
+  private Map<String, String> values = Collections.emptyMap();
+
+  public Map<String, String> getValues() {
+    return values;
+  }
+
   /** PROJECT_<KEY>: Eclipse project name per project key. --project-map wins. */
   public Map<String, String> getProjectNames() {
     return projectNames;
@@ -146,6 +153,7 @@ public final class EnvConfig {
     c.projectNames = Collections.unmodifiableMap(names);
     c.vcsSubdirs = Collections.unmodifiableMap(subdirs);
     c.vcsSubdirAll = values.get("VCS_SUBDIR");
+    c.values = Collections.unmodifiableMap(new HashMap<String, String>(values));
     return c;
   }
 

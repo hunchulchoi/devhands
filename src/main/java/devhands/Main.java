@@ -1,13 +1,14 @@
 package devhands;
 
 import devhands.cli.ApplyCommand;
+import devhands.cli.TestCommand;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 
 @Command(
     name = "devhands",
     mixinStandardHelpOptions = true,
-    subcommands = {ApplyCommand.class},
+    subcommands = {ApplyCommand.class, TestCommand.class},
     description = "DevEye batch checkout/checkin helper.")
 public class Main implements Runnable {
 

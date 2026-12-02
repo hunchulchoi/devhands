@@ -191,6 +191,15 @@ twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFe
 | 1 | 실패 행 있음, 프로젝트 중단(`ERROR ...` 메시지), I/O 오류 |
 | 2 | 사용법 오류 (패치/env/FILES 없음, 비밀번호 없음, 잘못된 옵션/맵/모드) |
 
+## twp·twpadm 테스트 (`devhands test`)
+
+테스트 키트 + 패치 덮어쓴 소스로 오프라인 Maven 테스트. `docs/geps-deveye-setup.md` 의 "테스트" 참고.
+
+```bash
+./scripts/devhands test --patch /path/to/patch          # 단위 테스트
+./scripts/devhands test --patch /path/to/patch --it     # + DB 통합 테스트
+```
+
 ## 테스트
 
 ```bash
