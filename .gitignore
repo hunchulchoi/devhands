@@ -5,3 +5,6 @@ libs/extracted/
 .DS_Store
 .env
 devhands.properties
+
+tmp-mock-e2e/
+tmp-mock-storage/
