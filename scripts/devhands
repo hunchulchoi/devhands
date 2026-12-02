@@ -14,7 +14,8 @@ if [ -z "$JAR" ] || [ -n "$(find "$ROOT/src" "$ROOT/pom.xml" -newer "$JAR" -prin
 fi
 
 # picocli is a normal maven dep (not system scope) -> add from local repo
-PICOCLI="$(ls "$HOME"/.m2/repository/info/picocli/picocli/4.7.6/picocli-4.7.6.jar 2>/dev/null || true)"
+# target/lib 에 있으면 먼저 씀 (인터넷 없는 PC 로 옮긴 경우)
+PICOCLI="$(ls "$ROOT"/target/lib/picocli-4.7.6.jar "$HOME"/.m2/repository/info/picocli/picocli/4.7.6/picocli-4.7.6.jar 2>/dev/null | head -1 || true)"
 if [ -z "$PICOCLI" ]; then
   (cd "$ROOT" && mvn -q dependency:copy-dependencies -DincludeArtifactIds=picocli -DoutputDirectory=target/lib >&2)
   PICOCLI="$ROOT/target/lib/picocli-4.7.6.jar"

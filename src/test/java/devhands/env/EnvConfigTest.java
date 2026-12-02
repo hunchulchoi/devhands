@@ -36,4 +36,29 @@ class EnvConfigTest {
         env, ("ECLIPSE_WORKSPACE=/ws\n" + "DEVEYE_PASSWORD=x\n").getBytes("UTF-8"));
     assertThrows(IllegalArgumentException.class, () -> EnvConfig.load(env));
   }
+
+  @Test
+  void loadsPerProjectRootsWithoutCommonRoot() throws Exception {
+    Path env = dir.resolve(".env");
+    Files.write(
+        env,
+        ("SRC_ROOT_TWP=/ws/twp\n" + "SRC_ROOT_TWPADM=/ws/twpadm\n" + "ECLIPSE_WORKSPACE=/ws\n")
+            .getBytes("UTF-8"));
+    EnvConfig c = EnvConfig.load(env);
+    assertEquals(Paths.get("/ws/twp"), c.projectDir("twp"));
+    assertEquals(Paths.get("/ws/twpadm"), c.projectDir("twpadm"));
+    assertThrows(IllegalArgumentException.class, () -> c.projectDir("other"));
+  }
+
+  @Test
+  void perProjectRootOverridesCommonRoot() throws Exception {
+    Path env = dir.resolve(".env");
+    Files.write(
+        env,
+        ("SRC_ROOT=/data/srcroot\n" + "SRC_ROOT_TWPADM=/ws/twpadm\n" + "ECLIPSE_WORKSPACE=/ws\n")
+            .getBytes("UTF-8"));
+    EnvConfig c = EnvConfig.load(env);
+    assertEquals(Paths.get("/data/srcroot/src/twp"), c.projectDir("twp"));
+    assertEquals(Paths.get("/ws/twpadm"), c.projectDir("twpadm"));
+  }
 }

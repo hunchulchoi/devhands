@@ -102,4 +102,25 @@ class SrcOverlayTest {
     assertFalse(Files.exists(srcRoot.resolve("src/twp/B.java")));
     assertFalse(Files.exists(srcRoot.resolve("src/twpadm/C.java")));
   }
+
+  @Test
+  void overlaysEachProjectIntoItsOwnDir(@TempDir Path root) throws Exception {
+    Path patch = root.resolve("patch");
+    Path twpDir = root.resolve("ws1/twp");
+    Path admDir = root.resolve("ws2/twpadm");
+    Path relA = Paths.get("twp", "main", "java", "A.java");
+    Path relB = Paths.get("twpadm", "main", "java", "B.java");
+    for (Path rel : Arrays.asList(relA, relB)) {
+      Path f = patch.resolve(Paths.get("1_src", "src")).resolve(rel);
+      Files.createDirectories(f.getParent());
+      Files.write(f, rel.toString().getBytes(StandardCharsets.UTF_8));
+    }
+    java.util.Map<String, Path> dirs = new java.util.HashMap<String, Path>();
+    dirs.put("twp", twpDir);
+    dirs.put("twpadm", admDir);
+    List<Path> copied = SrcOverlay.copyInto(patch, dirs::get, false, null, null);
+    assertEquals(Arrays.asList(relA, relB), copied);
+    assertTrue(Files.exists(twpDir.resolve("main/java/A.java")));
+    assertTrue(Files.exists(admDir.resolve("main/java/B.java")));
+  }
 }

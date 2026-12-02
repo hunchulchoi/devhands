@@ -17,6 +17,21 @@
 
 `./scripts/devhands`는 필요 시 `mvn -q -DskipTests package`로 jar를 빌드한 뒤 `devhands.Main`을 실행한다.
 
+## Windows
+
+Git Bash 없이 `scripts\devhands.cmd`로 실행한다 (Java 8 필요, `java`가 PATH에 있어야 함).
+
+```bat
+cd devhands
+copy .env.example .env
+scripts\devhands.cmd apply --patch C:\path\to\twp-patch-20261202-38 --dry-run
+```
+
+- `libs\extracted\*.jar`가 없으면 `scripts\extract-deveye-libs.cmd`가 플러그인 JAR에서 꺼낸다 (Windows 10 이상 `tar`).
+- `target\devhands-*.jar`가 있으면 Maven 없이 실행한다. 없을 때만 `mvn package`.
+- picocli는 `target\lib\picocli-4.7.6.jar`를 먼저 찾는다. 인터넷 없는 PC로 옮길 때는 이 파일과 jar를 같이 가져간다.
+- `.cmd` 파일은 CP949·CRLF로 저장한다 (cmd.exe가 한글 주석을 읽음).
+
 ## 패치 레이아웃
 
 ```
@@ -42,9 +57,19 @@ DEVEYE_PASSWORD=secret
 
 | 키 | 필수 | 설명 |
 |---|---|---|
-| `SRC_ROOT` | O | 하위 `src/`에 패치 덮어씀. checkin 업로드 파일도 여기 기준 |
+| `SRC_ROOT` | △ | 한 폴더 아래 `src/twp`, `src/twpadm`이 있을 때. 하위 `src/`에 패치 덮어씀 |
+| `SRC_ROOT_<PROJECT>` | △ | 프로젝트별 폴더 (`main/`이 바로 아래). 예: `SRC_ROOT_TWP`, `SRC_ROOT_TWPADM`. `SRC_ROOT`보다 우선 |
 | `ECLIPSE_WORKSPACE` | O | DialogSettings 위치 (`--workspace`가 우선) |
 | `DEVEYE_PASSWORD` | O | `--password`가 우선. 비어 있으면 에러 (dry-run 포함) |
+
+`SRC_ROOT`와 `SRC_ROOT_<PROJECT>` 중 하나는 있어야 한다. twp·twpadm을 따로 체크아웃했으면 둘 다 적는다:
+
+```
+SRC_ROOT_TWP=C:/eGovFrame/workspace/twp
+SRC_ROOT_TWPADM=C:/eGovFrame/workspace/twpadm
+```
+
+패치의 `1_src/src/twp/main/...` → `{SRC_ROOT_TWP}/main/...`, `1_src/src/twpadm/...` → `{SRC_ROOT_TWPADM}/...`. checkin 업로드 파일도 같은 위치다.
 
 **SRID는 `.env`에 두지 않는다.** FILES 헤더 또는 `--srid-map`을 사용.
 
@@ -62,7 +87,7 @@ twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFe
 
 - `# srid.twp:` / `# srid.twpadm:` — 프로젝트별 Work SR. (`# srid.<project>:`)
 - path 첫 세그먼트가 프로젝트 키 (`twp`, `twpadm`). `--project-map twp=Name1`로 Eclipse 프로젝트명 오버라이드.
-- 로컬 파일: `{SRC_ROOT}/src/{path}`.
+- 로컬 파일: `{SRC_ROOT_<PROJECT>}/{path에서 프로젝트 키를 뺀 나머지}`, 없으면 `{SRC_ROOT}/src/{path}`.
 - comment의 `[282]`는 SRID로 쓰이지 않음 (checkin comment일 뿐).
 
 ## SRID 결정

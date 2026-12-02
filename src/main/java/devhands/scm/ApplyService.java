@@ -133,9 +133,9 @@ public final class ApplyService {
       if (!req.isSkipCopy() && hasActiveItems(runs)) {
         try {
           List<Path> copied =
-              SrcOverlay.copy(
+              SrcOverlay.copyInto(
                   req.getPatchDir(),
-                  req.getEnv().getSrcRoot(),
+                  req.getEnv()::projectDir,
                   req.isDryRun(),
                   activeProjectKeys(runs),
                   failedPaths(runs));
@@ -143,7 +143,7 @@ public final class ApplyService {
               (req.isDryRun() ? "[dry-run] overlay would copy " : "Overlay copied ")
                   + copied.size()
                   + " file(s) to "
-                  + req.getEnv().getSrcRoot().resolve("src"));
+                  + req.getEnv().describeDirs(activeProjectKeys(runs)));
         } catch (IOException ex) {
           overlayOk = false;
           report.addMessage("ERROR overlay failed: " + ex.getMessage());
@@ -188,7 +188,7 @@ public final class ApplyService {
       List<Item> items = new ArrayList<Item>();
       for (FileEntry entry : entries) {
         try {
-          items.add(new Item(PathMapper.map(entry, cfg, req.getEnv().getSrcRoot())));
+          items.add(new Item(PathMapper.mapInto(entry, cfg, req.getEnv().projectDir(projectKey))));
         } catch (IllegalArgumentException ex) {
           alreadyFailed.add(entry);
           report.addRow(

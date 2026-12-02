@@ -35,6 +35,26 @@ public final class PathMapper {
     return new MappedFile(entry, cfg.getProjectName(), vcsPath, workspaceLocalFile);
   }
 
+  /**
+   * Like {@link #map} but the local file is {@code projectDir/<path without project key>}
+   * (twp and twpadm checked out in separate folders). VCS path is unchanged.
+   */
+  public static MappedFile mapInto(FileEntry entry, ProjectConfig cfg, Path projectDir) {
+    if (entry == null || cfg == null || projectDir == null) {
+      throw new IllegalArgumentException("entry, cfg and projectDir must not be null");
+    }
+    String relPath = validateAndNormalizeRelativePath(entry.getPath());
+    int slash = relPath.indexOf('/');
+    String rest = slash < 0 ? "" : relPath.substring(slash + 1);
+    Path base = projectDir.toAbsolutePath().normalize();
+    Path local = projectDir.resolve(rest).normalize();
+    if (rest.isEmpty() || !local.toAbsolutePath().normalize().startsWith(base)) {
+      throw new IllegalArgumentException("Entry path escapes project dir: " + entry.getPath());
+    }
+    String vcsPath = resolveVcsPath(relPath, cfg.getRemoteMountPoint(), cfg.getMappings());
+    return new MappedFile(entry, cfg.getProjectName(), vcsPath, local);
+  }
+
   public static String resolveEclipseProject(String projectKey, Map<String, String> projectMap) {
     if (projectKey == null || projectKey.trim().isEmpty()) {
       throw new IllegalArgumentException("projectKey must not be null or blank");

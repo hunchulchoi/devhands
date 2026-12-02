@@ -234,4 +234,18 @@ class PathMapperTest {
     assertThrows(NullPointerException.class, () -> new MappedFile(e1, "twp", null, local));
     assertThrows(NullPointerException.class, () -> new MappedFile(e1, "twp", "/v", null));
   }
+
+  @Test
+  void mapIntoUsesProjectDirForLocalFileButKeepsVcsPath() {
+    FileEntry entry = new FileEntry("twpadm", "twpadm/main/java/A.java", "c");
+    ProjectConfig cfg =
+        new ProjectConfig(
+            "twpadm", "h", 1, "u", "R", "/vcs/root", "", Collections.<Mapping>emptyList());
+    MappedFile m = PathMapper.mapInto(entry, cfg, Paths.get("/ws/twpadm"));
+    assertEquals(Paths.get("/ws/twpadm/main/java/A.java"), m.getWorkspaceLocalFile());
+    assertEquals("/vcs/root/twpadm/main/java/A.java", m.getVcsPath());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> PathMapper.mapInto(new FileEntry("twpadm", "twpadm/../x/A.java", "c"), cfg, Paths.get("/ws/twpadm")));
+  }
 }
