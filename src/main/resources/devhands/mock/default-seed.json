@@ -1,0 +1,70 @@
+{
+  "users": [
+    {
+      "loginId": "dev01",
+      "password": "secret",
+      "userId": "U001",
+      "userNm": "Developer 01"
+    },
+    {
+      "loginId": "dev02",
+      "password": "secret",
+      "userId": "U002",
+      "userNm": "Developer 02"
+    }
+  ],
+  "repositories": [
+    {
+      "repoId": "REPO_TWP",
+      "repoName": "GEPS64_TWP"
+    },
+    {
+      "repoId": "REPO_TWPADM",
+      "repoName": "GEPS64_TWPADM"
+    }
+  ],
+  "systems": [
+    {
+      "systemId": "SYS_TWP",
+      "systemNm": "종합복지포털(TWP)",
+      "repoId": "REPO_TWP",
+      "objPath": "/geps-twp"
+    },
+    {
+      "systemId": "SYS_TWPADM",
+      "systemNm": "종합복지포털관리자(TWPADM)",
+      "repoId": "REPO_TWPADM",
+      "objPath": "/geps-twpadm"
+    }
+  ],
+  "srs": [
+    {
+      "srId": "282",
+      "title": "[TWP] Mock 개발 SR",
+      "systemId": "SYS_TWP",
+      "systemNm": "종합복지포털(TWP)",
+      "devUserId": "U001",
+      "devStep": true
+    },
+    {
+      "srId": "283",
+      "title": "[TWPADM] Mock 개발 SR",
+      "systemId": "SYS_TWPADM",
+      "systemNm": "종합복지포털관리자(TWPADM)",
+      "devUserId": "U001",
+      "devStep": true
+    }
+  ],
+  "files": [
+    {
+      "repoId": "REPO_TWP",
+      "vcsPath": "/geps-twp/src/main/java/geps/user/bbs/web/UserBbsCtrl.java",
+      "content": "package geps.user.bbs.web;\npublic class UserBbsCtrl {}\n"
+    },
+    {
+      "repoId": "REPO_TWPADM",
+      "vcsPath": "/geps-twpadm/src/main/resources/egovframework/sqlmap/sql-mapper-config.xml",
+      "content": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration/>\n"
+    }
+  ]
+}
