@@ -100,7 +100,7 @@ public final class ApplyService {
       report.setDbWarned(true);
       warnOut.println(db.getMessage());
       warnOut.flush();
-      if (!req.isAutoConfirm()) {
+      if (!req.isAutoConfirm() && !req.isDbHandled()) {
         boolean cont =
             prompt.confirm(
                 "[CONFIRM] 2_db/ present. DB scripts already run? Continue? [y/N]");

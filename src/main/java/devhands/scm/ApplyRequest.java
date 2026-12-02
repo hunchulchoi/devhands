@@ -16,6 +16,7 @@ public final class ApplyRequest {
   private String password;
   private Map<String, String> sridMap = Collections.emptyMap();
   private boolean autoConfirm;
+  private boolean dbHandled;
   private Map<String, String> projectMap = Collections.emptyMap();
   private SessionFactory sessionFactory;
   private ProjectConfigLoader configLoader;
@@ -99,6 +100,16 @@ public final class ApplyRequest {
 
   public ApplyRequest setAutoConfirm(boolean autoConfirm) {
     this.autoConfirm = autoConfirm;
+    return this;
+  }
+
+  /** True when caller already ran/decided 2_db SQL (GUI): skip the "2_db present" confirm. */
+  public boolean isDbHandled() {
+    return dbHandled;
+  }
+
+  public ApplyRequest setDbHandled(boolean dbHandled) {
+    this.dbHandled = dbHandled;
     return this;
   }
 

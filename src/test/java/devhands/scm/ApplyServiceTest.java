@@ -600,6 +600,23 @@ class ApplyServiceTest {
   }
 
   @Test
+  void dbWarn_dbHandled_skipsDbConfirmPrompt() throws Exception {
+    files("# srid.twp: 282\n", "twp/main/java/A.java\t[282] fix A");
+    patchFile("twp/main/java/A.java", "new");
+    write(patchDir.resolve("2_db").resolve("001.sql"), "select 1;");
+    promptAnswer = false;
+
+    ApplyReport report =
+        new ApplyService().apply(request(ApplyMode.ALL).setDbHandled(true));
+
+    assertTrue(report.isDbWarned());
+    assertFalse(messagesContain(report, "2_db not confirmed"));
+    for (String m : promptMessages) {
+      assertFalse(m.contains("2_db"));
+    }
+  }
+
+  @Test
   void zeroSrs_abortsWithRegisterGuide() throws Exception {
     srsByProject.put("twp", Collections.<SrSummary>emptyList());
     files("", "twp/main/java/A.java\t[282] fix A");

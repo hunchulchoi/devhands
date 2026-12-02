@@ -1,6 +1,7 @@
 package devhands;
 
 import devhands.cli.ApplyCommand;
+import devhands.gui.GuiMain;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 
@@ -17,6 +18,12 @@ public class Main implements Runnable {
   }
 
   public static void main(String[] args) {
+    if (args.length == 0 || "gui".equals(args[0])) {
+      if (!GuiMain.launch()) {
+        System.exit(ApplyCommand.EXIT_FAIL);
+      }
+      return;
+    }
     CommandLine cmd = new CommandLine(new Main());
     cmd.setExecutionExceptionHandler(
         (ex, c, parseResult) -> {

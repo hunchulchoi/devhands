@@ -70,6 +70,37 @@ public final class AppProperties {
     return out;
   }
 
+  /** @return PROJECT_&lt;KEY&gt; Eclipse project names keyed by lower-case KEY (empty skipped) */
+  public java.util.Map<String, String> getProjectNames() {
+    java.util.Map<String, String> out = new java.util.TreeMap<String, String>();
+    for (String name : props.stringPropertyNames()) {
+      if (name.startsWith("PROJECT_") && name.length() > "PROJECT_".length()) {
+        String v = get(name);
+        if (v != null) {
+          out.put(name.substring("PROJECT_".length()).toLowerCase(Locale.ROOT), v);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** @return VCS_SUBDIR or null */
+  public String getVcsSubdirAll() {
+    return get("VCS_SUBDIR");
+  }
+
+  /** @return VCS_SUBDIR_&lt;KEY&gt; keyed by lower-case KEY (empty value kept: means no subdir) */
+  public java.util.Map<String, String> getVcsSubdirs() {
+    java.util.Map<String, String> out = new java.util.TreeMap<String, String>();
+    for (String name : props.stringPropertyNames()) {
+      if (name.startsWith("VCS_SUBDIR_") && name.length() > "VCS_SUBDIR_".length()) {
+        String v = props.getProperty(name);
+        out.put(name.substring("VCS_SUBDIR_".length()).toLowerCase(Locale.ROOT), v == null ? "" : v.trim());
+      }
+    }
+    return out;
+  }
+
   /**
    * Local dir for project: SRC_ROOT_&lt;KEY&gt; else SRC_ROOT/src/key.
    *

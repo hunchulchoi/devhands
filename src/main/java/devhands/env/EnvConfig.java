@@ -40,6 +40,21 @@ public final class EnvConfig {
     return vcsSubdirs.containsKey(key) ? vcsSubdirs.get(key) : vcsSubdirAll;
   }
 
+  /** Sets PROJECT_<KEY> names and VCS_SUBDIR(_<KEY>) (keys lower case). Returns this. */
+  public EnvConfig withMappings(
+      Map<String, String> projectNames, String vcsSubdirAll, Map<String, String> vcsSubdirs) {
+    this.projectNames =
+        projectNames == null
+            ? Collections.<String, String>emptyMap()
+            : Collections.unmodifiableMap(new HashMap<String, String>(projectNames));
+    this.vcsSubdirAll = vcsSubdirAll;
+    this.vcsSubdirs =
+        vcsSubdirs == null
+            ? Collections.<String, String>emptyMap()
+            : Collections.unmodifiableMap(new HashMap<String, String>(vcsSubdirs));
+    return this;
+  }
+
   public EnvConfig(Path srcRoot, Path eclipseWorkspace, String password, String srid) {
     this(srcRoot, eclipseWorkspace, password, srid, null);
   }
