@@ -161,7 +161,7 @@ GEPS/PostgreSQL 패치용 2_db SQL 3종을 만들어라.
 
 - [ ] 세 파일 이름 prefix 동일
 - [ ] ddl만으로 의도한 스키마 도달
-- [ ] verify가 ddl 없이 돌리면 실패하고, ddl 후 돌리면 성공
-- [ ] rollback 후 다시 verify 가능(가능하면)
+- [ ] verify가 ddl 없이 돌리면 실패하고, ddl 후 돌리면 성공 (이미-있음 판정)
+- [ ] 같은 세트 두 번: 두 번째는 첫 verify 통과로 스킵 가능
+- [ ] rollback 후 다시 ddl 가능(가능하면)
 - [ ] 운영/개발 URL·계정 SQL에 없음
-```
