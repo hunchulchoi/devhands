@@ -135,6 +135,8 @@ GEPS/PostgreSQL 패치용 2_db SQL 3종을 만들어라.
   - 2_db/<id>_<shortname>.rollback.sql
 - PostgreSQL, 멱등 가능한 한 지킬 것
 - verify: 성공 시 각 검사 SELECT가 1행 이상
+- verify는 ddl 적용 전에는 실패, 적용 후에는 성공해야 함
+  (러너가 ddl 전에 verify 돌려 이미 있으면 스킵)
 - rollback: ddl 역순, 불가능하면 WARNING 주석
 - 시크릿/환경 고유 경로 넣지 말 것
 - 각 파일 상단에 목적 주석
