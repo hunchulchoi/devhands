@@ -41,7 +41,9 @@ class ApplyServiceTest {
   private final Map<String, List<SrSummary>> srsByProject = new HashMap<String, List<SrSummary>>();
   private final Set<String> failCheckout = new HashSet<String>();
   private final List<String> promptMessages = new ArrayList<String>();
+  private final List<String> askMessages = new ArrayList<String>();
   private boolean promptAnswer = true;
+  private String askAnswer = "";
   private final List<String> openedWith = new ArrayList<String>();
 
   @BeforeEach
@@ -125,6 +127,12 @@ class ApplyServiceTest {
           public boolean confirm(String message) {
             promptMessages.add(message);
             return promptAnswer;
+          }
+
+          @Override
+          public String ask(String message) {
+            askMessages.add(message);
+            return askAnswer;
           }
         });
     return req;
@@ -542,19 +550,53 @@ class ApplyServiceTest {
   }
 
   @Test
-  void multipleSrs_abortsAndListsCandidates() throws Exception {
+  void multipleSrs_asksForSridAndProceedsWhenValid() throws Exception {
+    srsByProject.put("twp", Arrays.asList(sr("282", "first"), sr("290", "second")));
+    files("", "twp/main/java/A.java\t[282] fix A");
+    patchFile("twp/main/java/A.java", "new");
+    askAnswer = "290";
+
+    ApplyReport report = new ApplyService().apply(request(ApplyMode.ALL));
+
+    assertEquals(1, askMessages.size());
+    assertTrue(askMessages.get(0).contains("Enter SRID"));
+    assertTrue(askMessages.get(0).contains("282"));
+    assertTrue(askMessages.get(0).contains("290"));
+    assertEquals(2, mutations().size());
+    assertTrue(mutations().get(1).startsWith("COMMIT:" + A_VCS + ":290:"));
+    assertFalse(report.hasFailures());
+  }
+
+  @Test
+  void multipleSrs_autoConfirm_abortsWithoutGuessing() throws Exception {
     srsByProject.put("twp", Arrays.asList(sr("282", "first"), sr("290", "second")));
     files("", "twp/main/java/A.java\t[282] fix A");
     patchFile("twp/main/java/A.java", "new");
 
-    ApplyReport report = new ApplyService().apply(request(ApplyMode.ALL));
+    ApplyRequest req = request(ApplyMode.ALL);
+    req.setAutoConfirm(true);
+    ApplyReport report = new ApplyService().apply(req);
 
     assertFalse(anyMutation());
     assertTrue(report.hasFailures());
     assertTrue(messagesContain(report, "282"));
     assertTrue(messagesContain(report, "290"));
-    assertTrue(messagesContain(report, "# srid.twp:"));
-    assertTrue(promptMessages.isEmpty());
+    assertTrue(askMessages.isEmpty());
+  }
+
+  @Test
+  void dbWarn_decline_abortsBeforeScm() throws Exception {
+    files("# srid.twp: 282\n", "twp/main/java/A.java\t[282] fix A");
+    patchFile("twp/main/java/A.java", "new");
+    write(patchDir.resolve("2_db").resolve("001.sql"), "select 1;");
+    promptAnswer = false;
+
+    ApplyReport report = new ApplyService().apply(request(ApplyMode.ALL));
+
+    assertTrue(report.isDbWarned());
+    assertTrue(messagesContain(report, "2_db not confirmed"));
+    assertFalse(anyMutation());
+    assertTrue(promptMessages.get(0).contains("2_db"));
   }
 
   @Test

@@ -7,6 +7,8 @@ import devhands.report.ApplyReport.Action;
 import devhands.report.ApplyReport.Status;
 import devhands.scm.ApplyRequest;
 import devhands.scm.ApplyService;
+import devhands.scm.ConfirmPrompt;
+import devhands.scm.StdinConfirmPrompt;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.DirectoryStream;
@@ -37,7 +39,9 @@ public class ApplyCommand implements Callable<Integer> {
     ApplyReport apply(ApplyRequest request) throws IOException;
   }
 
-  @Option(names = "--patch", required = true, description = "Patch directory (contains 1_src/src/ and *-FILES.txt)")
+  @Option(
+      names = "--patch",
+      description = "Patch directory (contains 1_src/src/ and *-FILES.txt). Asked interactively if omitted.")
   Path patch;
 
   @Option(names = "--env", description = "Env file (default: ./.env)")
@@ -79,6 +83,7 @@ public class ApplyCommand implements Callable<Integer> {
       };
   private PrintStream out = System.out;
   private PrintStream err = System.err;
+  private ConfirmPrompt prompt;
 
   public ApplyCommand setApplier(Applier applier) {
     this.applier = applier;
@@ -89,6 +94,18 @@ public class ApplyCommand implements Callable<Integer> {
     this.out = out;
     this.err = err;
     return this;
+  }
+
+  public ApplyCommand setConfirmPrompt(ConfirmPrompt prompt) {
+    this.prompt = prompt;
+    return this;
+  }
+
+  private ConfirmPrompt prompt() {
+    if (prompt != null) {
+      return prompt;
+    }
+    return new StdinConfirmPrompt(System.in, out);
   }
 
   @Override
@@ -115,9 +132,7 @@ public class ApplyCommand implements Callable<Integer> {
   }
 
   ApplyRequest buildRequest() throws IOException {
-    if (!Files.isDirectory(patch)) {
-      throw new IllegalArgumentException("Patch directory not found: " + patch);
-    }
+    Path patchDir = resolvePatchDir();
     Path envPath = envFile != null ? envFile : Paths.get(".env");
     if (!Files.isRegularFile(envPath)) {
       throw new IllegalArgumentException("Env file not found: " + envPath);
@@ -130,7 +145,7 @@ public class ApplyCommand implements Callable<Integer> {
                 loaded.getSrcRoot(), workspace, loaded.getPassword(), loaded.getSrid());
 
     ApplyMode applyMode = ApplyMode.fromCli(mode);
-    Path filesPath = resolveFiles();
+    Path filesPath = resolveFiles(patchDir);
 
     String pw = password != null && !password.isEmpty() ? password : env.getPassword();
     if (pw == null || pw.isEmpty()) {
@@ -139,7 +154,7 @@ public class ApplyCommand implements Callable<Integer> {
     }
 
     return new ApplyRequest()
-        .setPatchDir(patch)
+        .setPatchDir(patchDir)
         .setEnv(env)
         .setFilesPath(filesPath)
         .setMode(applyMode)
@@ -148,10 +163,32 @@ public class ApplyCommand implements Callable<Integer> {
         .setPassword(pw)
         .setSridMap(parseMap("--srid-map", sridMap))
         .setProjectMap(parseMap("--project-map", projectMap))
-        .setAutoConfirm(yes);
+        .setAutoConfirm(yes)
+        .setConfirmPrompt(prompt());
   }
 
-  private Path resolveFiles() throws IOException {
+  private Path resolvePatchDir() {
+    if (patch != null) {
+      if (!Files.isDirectory(patch)) {
+        throw new IllegalArgumentException("Patch directory not found: " + patch);
+      }
+      return patch;
+    }
+    if (yes) {
+      throw new IllegalArgumentException("--patch required when using --yes/-y");
+    }
+    String entered = prompt().ask("Patch directory: ");
+    if (entered == null || entered.trim().isEmpty()) {
+      throw new IllegalArgumentException("Patch directory is required");
+    }
+    Path dir = Paths.get(entered.trim());
+    if (!Files.isDirectory(dir)) {
+      throw new IllegalArgumentException("Patch directory not found: " + dir);
+    }
+    return dir;
+  }
+
+  private Path resolveFiles(Path patchDir) throws IOException {
     if (files != null) {
       if (!Files.isRegularFile(files)) {
         throw new IllegalArgumentException("FILES not found: " + files);
@@ -159,7 +196,7 @@ public class ApplyCommand implements Callable<Integer> {
       return files;
     }
     List<Path> found = new ArrayList<Path>();
-    DirectoryStream<Path> ds = Files.newDirectoryStream(patch, "*-FILES.txt");
+    DirectoryStream<Path> ds = Files.newDirectoryStream(patchDir, "*-FILES.txt");
     try {
       for (Path p : ds) {
         if (Files.isRegularFile(p)) {
@@ -173,7 +210,7 @@ public class ApplyCommand implements Callable<Integer> {
     if (found.size() != 1) {
       throw new IllegalArgumentException(
           "Expected exactly one *-FILES.txt in "
-              + patch
+              + patchDir
               + " (found "
               + found.size()
               + "); use --files");

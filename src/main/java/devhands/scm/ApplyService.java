@@ -90,12 +90,25 @@ public final class ApplyService {
     ApplyReport report = new ApplyReport();
     ApplyMode mode = req.getMode();
 
-    // 1. DbWarn (print immediately, never abort; not duplicated in report messages)
+    // One prompt for whole apply(): per-project stdin readers would swallow buffered input.
+    ConfirmPrompt prompt =
+        req.getConfirmPrompt() != null ? req.getConfirmPrompt() : new StdinConfirmPrompt();
+
+    // 1. DbWarn (print immediately; ask continue unless --yes)
     DbWarn.Result db = DbWarn.warnIfPresent(req.getPatchDir());
     if (db.isWarned()) {
       report.setDbWarned(true);
       warnOut.println(db.getMessage());
       warnOut.flush();
+      if (!req.isAutoConfirm()) {
+        boolean cont =
+            prompt.confirm(
+                "[CONFIRM] 2_db/ present. DB scripts already run? Continue? [y/N]");
+        if (!cont) {
+          report.addMessage("ERROR Aborted: 2_db not confirmed");
+          return report;
+        }
+      }
     }
 
     // 2. Parse + group by project
@@ -109,10 +122,6 @@ public final class ApplyService {
       }
       list.add(entry);
     }
-
-    // One prompt for whole apply(): per-project stdin readers would swallow buffered input.
-    ConfirmPrompt prompt =
-        req.getConfirmPrompt() != null ? req.getConfirmPrompt() : new StdinConfirmPrompt();
 
     List<ProjectRun> runs = new ArrayList<ProjectRun>();
     try {
@@ -387,14 +396,39 @@ public final class ApplyService {
               + "=<SRID>).");
     }
     if (candidates.size() > 1) {
+      if (req.isAutoConfirm()) {
+        throw new AbortException(
+            "Multiple dev-step SRs for project '"
+                + projectKey
+                + "' and --yes set; refuse to guess. Add '"
+                + guide
+                + "' to FILES.txt (or --srid-map "
+                + projectKey
+                + "=<SRID>)."
+                + candidateList(candidates));
+      }
+      String entered =
+          prompt.ask(
+              "Project '"
+                  + projectKey
+                  + "': multiple dev-step SRs."
+                  + candidateList(candidates)
+                  + "\nEnter SRID: ");
+      entered = entered == null ? "" : entered.trim();
+      if (entered.isEmpty()) {
+        throw new AbortException("Empty SRID entered for project '" + projectKey + "'. Aborted.");
+      }
+      for (SrSummary sr : candidates) {
+        if (entered.equals(sr.getSrid().trim())) {
+          return entered;
+        }
+      }
       throw new AbortException(
-          "Multiple dev-step SRs for project '"
+          "Entered SRID "
+              + entered
+              + " is not in MySRList candidates for '"
               + projectKey
-              + "'. Add '"
-              + guide
-              + "' to FILES.txt (or --srid-map "
-              + projectKey
-              + "=<SRID>)."
+              + "'."
               + candidateList(candidates));
     }
 

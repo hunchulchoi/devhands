@@ -17,22 +17,30 @@ public final class StdinConfirmPrompt implements ConfirmPrompt {
 
   public StdinConfirmPrompt(java.io.InputStream in, PrintStream out) {
     this.reader = new BufferedReader(new InputStreamReader(in, Charset.defaultCharset()));
-    this.out = out;
+    this.out = out == null ? System.out : out;
   }
 
   @Override
   public boolean confirm(String message) {
-    out.print(message + " ");
+    String answer = ask(message);
+    return "y".equalsIgnoreCase(answer) || "yes".equalsIgnoreCase(answer);
+  }
+
+  @Override
+  public String ask(String message) {
+    out.print(message);
+    if (message != null && !message.endsWith(" ") && !message.endsWith("\n")) {
+      out.print(" ");
+    }
     out.flush();
     try {
       String line = reader.readLine();
       if (line == null) {
-        return false;
+        return "";
       }
-      String answer = line.trim();
-      return "y".equalsIgnoreCase(answer) || "yes".equalsIgnoreCase(answer);
+      return line.trim();
     } catch (IOException e) {
-      return false;
+      return "";
     }
   }
 }

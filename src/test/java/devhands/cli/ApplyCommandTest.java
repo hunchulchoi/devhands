@@ -9,13 +9,15 @@ import devhands.report.ApplyReport.Action;
 import devhands.report.ApplyReport.Row;
 import devhands.report.ApplyReport.Status;
 import devhands.scm.ApplyRequest;
+import devhands.scm.ConfirmPrompt;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -51,6 +53,10 @@ class ApplyCommandTest {
   }
 
   private int run(String... args) throws Exception {
+    return runWithPrompt(null, args);
+  }
+
+  private int runWithPrompt(ConfirmPrompt prompt, String... args) throws Exception {
     ApplyCommand cmd =
         new ApplyCommand()
             .setStreams(new PrintStream(outBuf, true, "UTF-8"), new PrintStream(errBuf, true, "UTF-8"))
@@ -62,6 +68,9 @@ class ApplyCommandTest {
                     return reportToReturn;
                   }
                 });
+    if (prompt != null) {
+      cmd.setConfirmPrompt(prompt);
+    }
     CommandLine cl = new CommandLine(cmd);
     cl.setErr(new java.io.PrintWriter(errBuf, true));
     return cl.execute(args);
@@ -130,7 +139,47 @@ class ApplyCommandTest {
         2, run("--patch", patch.toString(), "--env", env.toString(), "--mode", "bogus"));
     assertEquals(
         2, run("--patch", patch.toString(), "--env", tmp.resolve("nope").toString()));
-    assertEquals(2, run());
+    ConfirmPrompt empty =
+        new ConfirmPrompt() {
+          @Override
+          public boolean confirm(String message) {
+            return false;
+          }
+
+          @Override
+          public String ask(String message) {
+            return "";
+          }
+        };
+    assertEquals(2, runWithPrompt(empty, "--env", env.toString())); // empty patch answer → usage
+  }
+
+  @Test
+  void missingPatch_promptsAndUsesEnteredPath() throws Exception {
+    final List<String> asks = new ArrayList<String>();
+    ConfirmPrompt prompt =
+        new ConfirmPrompt() {
+          @Override
+          public boolean confirm(String message) {
+            return false;
+          }
+
+          @Override
+          public String ask(String message) {
+            asks.add(message);
+            return patch.toString();
+          }
+        };
+    assertEquals(0, runWithPrompt(prompt, "--env", env.toString()));
+    assertEquals(1, asks.size());
+    assertTrue(asks.get(0).contains("Patch directory"));
+    assertEquals(patch, captured.getPatchDir());
+  }
+
+  @Test
+  void missingPatch_withYesIsUsageError() throws Exception {
+    assertEquals(2, run("--env", env.toString(), "--yes"));
+    assertTrue(errBuf.toString().contains("--patch"));
   }
 
   @Test
