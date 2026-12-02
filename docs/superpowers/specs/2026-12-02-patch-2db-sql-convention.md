@@ -43,11 +43,25 @@ twp-patch-YYYYMMDD-NN/
 
 | 접미사 | 역할 | 언제 실행 |
 |---|---|---|
-| `.ddl.sql` | 스키마/데이터 변경 (DDL/DML) | 개발: egg apply 시 자동. 운영: 「운영 DB 반영」버튼만 |
-| `.verify.sql` | 적용 성공 여부 검사. **실패 가능하게** 작성 | ddl 직후. 실패하면 적용 실패로 간주 |
-| `.rollback.sql` | ddl을 되돌림 | verify 실패 시 옵션/자동 롤백. 운영 반영 실패 시에도 동일 |
+| `.ddl.sql` | 스키마/데이터 변경 (DDL/DML) | verify가 **아직 실패할 때만**. 개발 자동 / 운영은 버튼 |
+| `.verify.sql` | “이미 반영됐는가” 검사. **실패 가능하게** 작성 | **ddl 전**에 먼저 실행. 통과하면 ddl 스킵=성공. ddl 후에도 다시 실행 |
+| `.rollback.sql` | ddl을 되돌림 | ddl 후 verify 실패 시. 운영 반영 실패 시에도 동일 |
 
-**운영 JDBC는 properties에만 두고 자동 실행하지 않는다.** 운영은 GUI 버튼 + 이중 확인 후에만.
+### 세트당 실행 순서 (필수)
+
+```
+1) verify
+2) verify 통과 → 이미 적용됨. ddl 생략. 세트 성공 (SKIPPED/ALREADY)
+3) verify 실패 → ddl 실행
+4) verify 다시 실행
+5) 통과 → 세트 성공
+6) 실패 → 실패. rollback 제안/실행
+```
+
+같은 패치를 두 번 돌려도 안전(멱등). verify만으로 “이미 있음”을 판정하므로 verify는 **ddl 적용 후에만 통과**하도록 쓸 것.  
+(부분 적용 상태면 verify 한 번 더 돌리거나 수동 개입.)
+
+**운영 JDBC는 properties에만 두고 자동 실행하지 않는다.** 운영은 GUI 버튼 + 이중 확인 후에만. 운영 버튼도 **같은 verify→ddl→verify** 순서.
 
 ---
 
@@ -133,8 +147,10 @@ GEPS/PostgreSQL 패치용 2_db SQL 3종을 만들어라.
 ## 5. DevHands 실행 계약 (구현 참고)
 
 1. **개발 DB** (`DB_DEV_*` in `devhands.properties`): egg/패치 apply 시  
-   정렬된 각 세트에 대해 `ddl` → `verify`. verify 실패 시 apply 중단, `rollback` 실행 여부 사용자 확인(또는 설정).
-2. **운영 DB** (`DB_PROD_*`): 자동 실행 없음. GUI 「운영 DB 반영」만. 이중 확인 후 동일 `ddl` → `verify`.
+   정렬된 각 세트에 대해 **`verify` → (필요 시) `ddl` → `verify`**.  
+   - 첫 verify 통과 = 이미 있음 → 성공(스킵)  
+   - ddl 후 verify 실패 → apply 중단, `rollback` 확인
+2. **운영 DB** (`DB_PROD_*`): 자동 실행 없음. GUI 「운영 DB 반영」만. 이중 확인 후 **동일 순서**.
 3. SQL 러너는 JDBC, 개발/운영 URL을 섞지 않는 API로 분리.
 
 ---
