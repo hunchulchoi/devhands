@@ -148,7 +148,7 @@ twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFe
 
 | 옵션 | 설명 |
 |---|---|
-| `--patch <dir>` | 패치 루트 (필수) |
+| `--patch <dir>` | 패치 루트. 없으면 `Patch directory: ` 질문 (`--yes`면 필수) |
 | `--env <file>` | env 파일 (기본 `./.env`) |
 | `--workspace <dir>` | `ECLIPSE_WORKSPACE` 오버라이드 |
 | `--files <file>` | FILES.txt (기본 `{patch}/*-FILES.txt` 1개) |
@@ -158,7 +158,7 @@ twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFe
 | `--mode all\|checkout\|checkin` | 기본 `all` |
 | `--skip-copy` | 덮어쓰기 생략 (이미 반영된 트리) |
 | `--dry-run` | LOCK/COMMIT/ADDFILE/실제 복사 없음. 로그인·SRID 조회·확인·경고는 수행 |
-| `--yes`, `-y` | 단일 SR 후보 확인 자동 승인 |
+| `--yes`, `-y` | 2_db 확인·단일 SR 확인 자동 승인 (다중 SR은 거부) |
 | `-h`, `--help` | 도움말 |
 
 예시:
