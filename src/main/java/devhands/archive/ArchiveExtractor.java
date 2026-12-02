@@ -7,11 +7,15 @@ import java.io.BufferedReader;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
 /** Extracts dropped patch: directory (as-is), .zip, or ALZip .egg. */
@@ -50,25 +54,73 @@ public final class ArchiveExtractor {
   }
 
   private static Path unzip(Path zip) throws IOException {
+    try {
+      return unzip(zip, Charset.forName("UTF-8"));
+    } catch (IllegalArgumentException | ZipException e) {
+      // Korean Windows zips use CP949 names; invalid UTF-8 -> retry
+      // (older JDKs throw IAE, newer wrap as ZipException "bad entry name")
+      return unzip(zip, Charset.forName("MS949"));
+    }
+  }
+
+  private static Path unzip(Path zip, Charset cs) throws IOException {
     Path dest = Files.createTempDirectory("devhands-patch-");
-    Path root = dest.toRealPath();
-    try (InputStream in = Files.newInputStream(zip);
-        ZipInputStream zis = new ZipInputStream(in, Charset.forName("UTF-8"))) {
-      ZipEntry e;
-      while ((e = zis.getNextEntry()) != null) {
-        Path target = root.resolve(e.getName()).normalize();
-        if (!target.startsWith(root)) {
-          throw new IOException("Illegal zip entry path: " + e.getName());
-        }
-        if (e.isDirectory()) {
-          Files.createDirectories(target);
-        } else {
-          Files.createDirectories(target.getParent());
-          Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
+    boolean ok = false;
+    try {
+      Path root = dest.toRealPath();
+      try (InputStream in = Files.newInputStream(zip);
+          ZipInputStream zis = new ZipInputStream(in, cs)) {
+        ZipEntry e;
+        while ((e = zis.getNextEntry()) != null) {
+          Path target = root.resolve(e.getName()).normalize();
+          if (!target.startsWith(root)) {
+            throw new IOException("Illegal zip entry path: " + e.getName());
+          }
+          if (e.isDirectory()) {
+            Files.createDirectories(target);
+          } else {
+            Files.createDirectories(target.getParent());
+            Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
+          }
         }
       }
+      ok = true;
+      return root;
+    } finally {
+      if (!ok) {
+        deleteQuietly(dest);
+      }
     }
-    return root;
+  }
+
+  private static void deleteQuietly(Path dir) {
+    try {
+      Files.walkFileTree(
+          dir,
+          new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path f, BasicFileAttributes a) {
+              try {
+                Files.delete(f);
+              } catch (IOException ignore) {
+                // best-effort
+              }
+              return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path d, IOException e) {
+              try {
+                Files.delete(d);
+              } catch (IOException ignore) {
+                // best-effort
+              }
+              return FileVisitResult.CONTINUE;
+            }
+          });
+    } catch (IOException ignore) {
+      // best-effort
+    }
   }
 
   private static Path extractEgg(Path egg, Path alzipExe, ProcessRunner runner)

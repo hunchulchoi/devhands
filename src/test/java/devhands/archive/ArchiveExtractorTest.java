@@ -36,6 +36,20 @@ class ArchiveExtractorTest {
   }
 
   @Test
+  void zipWithMs949NamesExtracts() throws IOException {
+    Path zip = tmp.resolve("kr.zip");
+    String name = "\uD55C\uAE00/\uD14C\uC2A4\uD2B8.txt";
+    try (ZipOutputStream z =
+        new ZipOutputStream(Files.newOutputStream(zip), java.nio.charset.Charset.forName("MS949"))) {
+      z.putNextEntry(new ZipEntry(name));
+      z.write("kr".getBytes(StandardCharsets.UTF_8));
+      z.closeEntry();
+    }
+    Path out = ArchiveExtractor.extractToTemp(zip, null);
+    assertEquals("kr", new String(Files.readAllBytes(out.resolve(name)), StandardCharsets.UTF_8));
+  }
+
+  @Test
   void zipSlipRejected() throws IOException {
     Path zip = tmp.resolve("evil.zip");
     try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(zip))) {
