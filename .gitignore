@@ -1,0 +1,7 @@
+target/
+libs/extracted/
+.idea/
+*.iml
+.DS_Store
+.env
+devhands.properties

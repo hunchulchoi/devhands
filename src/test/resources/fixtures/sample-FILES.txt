@@ -1,0 +1,5 @@
+# patch: twp-patch-20261130-35
+# srid: 282
+# path	comment
+twp/main/java/geps/user/bbs/web/UserBbsCtrl.java	[282] System.out 삭제
+twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFetchSize 100

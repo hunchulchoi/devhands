@@ -31,7 +31,8 @@
 ### 포함 (v1)
 
 - `--patch` 패치 디렉터리 입력
-- `.env` 로드 (`SRC_ROOT`, `ECLIPSE_WORKSPACE`, `DEVEYE_PASSWORD`, 선택 `SRID`)
+- `.env` 로드 (`SRC_ROOT`, `ECLIPSE_WORKSPACE`, `DEVEYE_PASSWORD`)
+- FILES 헤더 프로젝트별 SRID (`# srid.twp:`, `# srid.twpadm:`)
 - `2_db/` 존재 시 **경고만** 출력하고 계속 (선택 A)
 - `1_src/src/` → `{SRC_ROOT}/src/` 덮어쓰기
 - 패치 안 `*-FILES.txt` 자동 탐색 (또는 `--files`)
@@ -68,7 +69,6 @@ twp-patch-20261130-35/
 ECLIPSE_WORKSPACE=/path/to/eclipse-ws
 SRC_ROOT=/path/to/소스루트
 DEVEYE_PASSWORD=secret
-# SRID=282
 ```
 
 | 키 | 필수 | 설명 |
@@ -76,7 +76,8 @@ DEVEYE_PASSWORD=secret
 | `SRC_ROOT` | ✅ | 아래에 `src/` 있음. 덮어쓰기 대상 |
 | `ECLIPSE_WORKSPACE` | ✅ | DialogSettings 기준 (CLI `--workspace`가 있으면 우선) |
 | `DEVEYE_PASSWORD` | ✅* | dry-run 제외 필수 (`--password` 우선) |
-| `SRID` | 선택 | 기본 Work SR (`--srid` > FILES `# srid:` > env > `"0"`) |
+
+SRID는 `.env`에 두지 않음 → FILES 헤더 `# srid.<project>:` 사용.
 
 덮어쓰기:
 
@@ -105,11 +106,57 @@ DEVEYE_PASSWORD=secret
 
 ```
 # patch: twp-patch-20261130-35
-# srid: 282
+# srid.twp: 282
+# srid.twpadm: 283
 # path	comment
 twp/main/java/geps/user/bbs/web/UserBbsCtrl.java	[282] System.out 삭제
 twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFetchSize 100
 ```
+
+### 헤더 SRID (프로젝트별) — 필수
+
+| 헤더 | 의미 |
+|---|---|
+| `# srid.twp: 282` | twp checkin Work SR |
+| `# srid.twpadm: 283` | twpadm checkin Work SR |
+
+**헤더 권장:** FILES에 `# srid.<projectKey>:` 적기.  
+CLI `--srid-map` 있으면 헤더 대신 인정.  
+코멘트 `[282]` 는 이슈 표기일 뿐 SRID로 안 씀.
+
+### SRID 결정 + 서버 검증 (필수)
+
+프로젝트 로그인 후, 작업 전에 프로젝트마다:
+
+1. `list = getSCMMySRList()` (가능하면 systemId 필터). 개발중만 쓸 거면 `isDevStep()==true` 항목만 후보.
+2. **헤더/CLI에 SRID 있음**
+   - 목록에 없음 → `[ERROR] SRID not found in MySRList: twp=282` 중단
+   - `!isDevStep()` → `[ERROR] SRID not in development step: twp=282` 중단
+3. **헤더/CLI에 SRID 없음**
+   - 후보 **0개** → 중단 + 안내:
+     ```
+     [ERROR] No development SR for project twp. Register/open an SR, then add:
+       # srid.twp: <SRID>
+     ```
+   - 후보 **정확히 1개** → 사용자 확인 질문 (stdin y/N):
+     ```
+     [CONFIRM] twp has one development SR:
+       SRID=282  title=...  system=...
+     Use this SRID? [y/N]
+     ```
+     - `y`/`Y` → 그 SRID 사용 (세션 동안 / 실행에만 적용; FILES 자동 수정은 안 함)
+     - 그 외 → 중단
+   - 후보 **2개 이상** → 중단 + 목록 출력 + 헤더 작성 안내:
+     ```
+     [ERROR] Multiple development SRs for twp. Set FILES header:
+       # srid.twp: <SRID>
+     Candidates:
+       - 282  title=...
+       - 290  title=...
+     ```
+
+`--yes` / `-y` 있으면 단일 후보 확인을 자동 `y` (CI용). 기본은 반드시 물어봄.  
+`--dry-run`에서도 동일 조회·확인 로직 (확인만 하고 SCM 변경 없음).
 
 | 필드 | 규칙 |
 |---|---|
@@ -196,7 +243,8 @@ devhands apply \
 
 ## 11. 의존성 / 빌드
 
-Java 11 + Maven + picocli. `libs`에서 nested jar 추출해 classpath.
+Java **8 (1.8)** + Maven + picocli. `libs`에서 nested jar 추출해 classpath.  
+언어 제약: `record` / text block / switch expression / `var` 사용 금지.
 
 ## 12. 테스트
 
@@ -222,4 +270,4 @@ Java 11 + Maven + picocli. `libs`에서 nested jar 추출해 classpath.
 | checkin 파일 | 덮어쓴 `SRC_ROOT` 쪽 |
 | 프로젝트 | twp / twpadm 각각 |
 | 코멘트 | 파일별 탭 구분 |
-| SR | checkout 없음 / checkin `--srid` 또는 `"0"` |
+| SR | 프로젝트별 FILES 헤더 필수; MySRList 존재 + `isDevStep()` 검증 |

@@ -1,0 +1,24 @@
+# DevHands settings (UTF-8). Copy to devhands.properties (git-ignored; do not commit secrets).
+# Backslashes must be doubled (Java properties format), or use forward slashes.
+ECLIPSE_WORKSPACE=C:\\work\\workspace-egov
+SRC_ROOT_TWP=C:\\work\\geps-twp
+SRC_ROOT_TWPADM=C:\\work\\geps-twpadm
+# optional common root (used as SRC_ROOT/src/<key> when SRC_ROOT_<KEY> unset)
+#SRC_ROOT=C:\\work\\srcroot
+
+# Secrets: plain text, or ENC(<base64>) (AES-GCM; decrypted with env DEVHANDS_SECRET_KEY).
+# No ENC generator tool yet -> use plain values. A hand-typed/invalid ENC(...) fails decryption
+# (health check WARN). Empty = unset.
+DEVEYE_PASSWORD=
+DB_DEV_PASSWORD=
+DB_PROD_PASSWORD=
+
+# Oracle thin URL: service name = @//host:port/SERVICE, SID = @host:port:SID
+DB_DEV_URL=jdbc:oracle:thin:@//dev-db.example.com:1521/DEVSVC
+DB_DEV_USER=geps_dev
+
+DB_PROD_URL=jdbc:oracle:thin:@//prod-db.example.com:1521/PRODSVC
+DB_PROD_USER=geps_prod
+
+# Optional: unpack .egg/.zip patches with ALZip (otherwise built-in unzip)
+ALZIP_PATH=C:\\Program Files\\ESTsoft\\ALZip\\ALZipCon.exe

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<section name="Workbench">
+  <section name="twp">
+    <item key="server" value="deveye.geps.local"/>
+    <item key="port" value="5230"/>
+    <item key="loginID" value="dev01"/>
+    <item key="crypto" value="CRYPTO"/>
+    <item key="repositoryID" value="REPO_TWP"/>
+    <item key="repositoryName" value="TWP_REPO"/>
+    <item key="remoteMountPoint" value="/twp/trunk"/>
+    <item key="localMountPoint" value="/src"/>
+    <section name="Mappings">
+      <section name="0">
+        <item key="local" value="/src/main/java"/>
+        <item key="remote" value="/twp/trunk/src/main/java"/>
+        <item key="recursive" value="true"/>
+      </section>
+      <section name="1">
+        <item key="local" value="/src/main/resources"/>
+        <item key="remote" value="/twp/trunk/src/main/resources"/>
+        <item key="recursive" value="false"/>
+      </section>
+    </section>
+  </section>
+  <section name="twpadm">
+    <item key="server" value="deveye.geps.local"/>
+    <item key="port" value="5231"/>
+    <item key="loginID" value="adm01"/>
+    <item key="repositoryID" value="REPO_TWPADM"/>
+    <item key="remoteMountPoint" value="/twpadm/trunk"/>
+  </section>
+</section>

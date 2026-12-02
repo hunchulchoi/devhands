@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Run devhands CLI. Builds jar and extracts DevEye libs on first use.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+if ! ls "$ROOT"/libs/extracted/*.jar >/dev/null 2>&1; then
+  "$ROOT/scripts/extract-deveye-libs.sh" >&2
+fi
+
+JAR="$(ls -t "$ROOT"/target/devhands-*.jar 2>/dev/null | grep -v -- '-sources' | head -1 || true)"
+if [ -z "$JAR" ] || [ -n "$(find "$ROOT/src" "$ROOT/pom.xml" -newer "$JAR" -print -quit)" ]; then
+  (cd "$ROOT" && mvn -q -DskipTests package >&2)
+  JAR="$(ls -t "$ROOT"/target/devhands-*.jar | head -1)"
+fi
+
+# picocli is a normal maven dep (not system scope) -> add from local repo
+# target/lib 에 있으면 먼저 씀 (인터넷 없는 PC 로 옮긴 경우)
+PICOCLI="$(ls "$ROOT"/target/lib/picocli-4.7.6.jar "$HOME"/.m2/repository/info/picocli/picocli/4.7.6/picocli-4.7.6.jar 2>/dev/null | head -1 || true)"
+if [ -z "$PICOCLI" ]; then
+  (cd "$ROOT" && mvn -q dependency:copy-dependencies -DincludeArtifactIds=picocli -DoutputDirectory=target/lib >&2)
+  PICOCLI="$ROOT/target/lib/picocli-4.7.6.jar"
+fi
+
+# Explicit CP: skip slf4j-log4j12 (conflicts with logback; log4j not bundled)
+CP="$JAR:$PICOCLI"
+for j in "$ROOT"/libs/extracted/*.jar; do
+  case "$(basename "$j")" in
+    slf4j-log4j12-*) ;;
+    *) CP="$CP:$j" ;;
+  esac
+done
+exec java -cp "$CP" devhands.Main "$@"
