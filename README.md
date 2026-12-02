@@ -64,7 +64,16 @@ jdbc:oracle:thin:@dev-db.example.com:1521:DEVSID
 
 - `DEVEYE_PASSWORD`, `DB_*_PASSWORD`는 평문 또는 `ENC(<base64>)`.
 - `ENC(...)`는 AES-GCM이며 복호화 키는 환경변수 `DEVHANDS_SECRET_KEY` (SHA-256로 키 유도). 키가 없거나 payload가 잘못되면 복호화 실패 → GUI 점검 WARN, CLI는 `--password` 없으면 사용법 오류(2). (Windows DPAPI 백엔드는 미구현.)
-- ENC 값을 만드는 도구는 아직 없다. 예시 파일은 **빈 값**이다 (`ENC(...)` 문자열을 그대로 두면 잘못된 payload로 복호화 실패한다). 평문을 쓰면 파일 권한에 주의.
+- ENC 만들기 (같은 `DEVHANDS_SECRET_KEY` 필요):
+
+```bash
+export DEVHANDS_SECRET_KEY=your-secret   # Windows: set DEVHANDS_SECRET_KEY=your-secret
+./scripts/devhands encrypt 'my-password'           # → ENC(...)
+printf '%s' 'my-password' | ./scripts/devhands encrypt   # 히스토리 안 남김
+./scripts/devhands decrypt 'ENC(...)'
+```
+
+Windows: `scripts\devhands.cmd encrypt ...`. 예시 파일은 **빈 값**이다 (`ENC(...)` 문자열을 그대로 두면 잘못된 payload로 복호화 실패). 평문 쓰면 파일 권한 주의.
 
 ### Oracle JDBC 드라이버
 

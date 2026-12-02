@@ -1,6 +1,8 @@
 package devhands;
 
 import devhands.cli.ApplyCommand;
+import devhands.cli.DecryptCommand;
+import devhands.cli.EncryptCommand;
 import devhands.cli.MockServerCommand;
 import devhands.gui.GuiMain;
 import picocli.CommandLine;
@@ -9,7 +11,12 @@ import picocli.CommandLine.Command;
 @Command(
     name = "devhands",
     mixinStandardHelpOptions = true,
-    subcommands = {ApplyCommand.class, MockServerCommand.class},
+    subcommands = {
+      ApplyCommand.class,
+      EncryptCommand.class,
+      DecryptCommand.class,
+      MockServerCommand.class
+    },
     description = "DevEye batch checkout/checkin helper.")
 public class Main implements Runnable {
 
