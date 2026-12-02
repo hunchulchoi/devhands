@@ -6,9 +6,11 @@ SRC_ROOT_TWPADM=C:\\work\\geps-twpadm
 # optional common root (used as SRC_ROOT/src/<key> when SRC_ROOT_<KEY> unset)
 #SRC_ROOT=C:\\work\\srcroot
 
-# Secrets: plain text, or ENC(<base64>) (AES-GCM; decrypted with env DEVHANDS_SECRET_KEY).
-# No ENC generator tool yet -> use plain values. A hand-typed/invalid ENC(...) fails decryption
-# (health check WARN). Empty = unset.
+# Secrets: plain text, or ENC(<base64>).
+# Generate:  scripts/devhands encrypt --value 'your-password'
+#   Windows: DPAPI (CurrentUser) — no DEVHANDS_SECRET_KEY needed
+#   else:    AES-GCM — set env DEVHANDS_SECRET_KEY first
+# Invalid ENC(...) -> health check WARN. Empty = unset.
 DEVEYE_PASSWORD=
 DB_DEV_PASSWORD=
 DB_PROD_PASSWORD=

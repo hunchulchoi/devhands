@@ -1,7 +1,7 @@
 package devhands.gui;
 
 import devhands.archive.ArchiveExtractor;
-import devhands.config.AesCryptoBackend;
+import devhands.config.CryptoFactories;
 import devhands.config.AppProperties;
 import devhands.config.HealthCheck;
 import devhands.config.HealthGrade;
@@ -198,7 +198,7 @@ public final class DevHandsFrame extends JFrame {
         Loaded l = new Loaded();
         l.file = file;
         try {
-          l.crypto = new SecretCrypto(AesCryptoBackend.fromEnv());
+          l.crypto = new SecretCrypto(CryptoFactories.bestAvailable());
         } catch (RuntimeException e) {
           l.cryptoWarning = e.getMessage();
           l.crypto = new SecretCrypto(new UnavailableCryptoBackend(e.getMessage()));

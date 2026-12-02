@@ -63,8 +63,20 @@ jdbc:oracle:thin:@dev-db.example.com:1521:DEVSID
 ### 비밀번호 / `ENC(...)`
 
 - `DEVEYE_PASSWORD`, `DB_*_PASSWORD`는 평문 또는 `ENC(<base64>)`.
-- `ENC(...)`는 AES-GCM이며 복호화 키는 환경변수 `DEVHANDS_SECRET_KEY` (SHA-256로 키 유도). 키가 없거나 payload가 잘못되면 복호화 실패 → GUI 점검 WARN, CLI는 `--password` 없으면 사용법 오류(2). (Windows DPAPI 백엔드는 미구현.)
-- ENC 값을 만드는 도구는 아직 없다. 예시 파일은 **빈 값**이다 (`ENC(...)` 문자열을 그대로 두면 잘못된 payload로 복호화 실패한다). 평문을 쓰면 파일 권한에 주의.
+- Windows: DPAPI(CurrentUser, PowerShell). 그 외: AES-GCM (`DEVHANDS_SECRET_KEY`).
+- 생성:
+
+```bash
+# Windows (DPAPI) — DEVHANDS_SECRET_KEY 불필요
+./scripts/devhands encrypt --value 'my-password'
+
+# macOS/Linux — AES
+export DEVHANDS_SECRET_KEY='local-dev-only-key'
+./scripts/devhands encrypt --value 'my-password'
+```
+
+- 출력을 properties에 붙여 넣는다. Windows ENC는 다른 PC·계정에서 복호화 불가.
+- 키/페이로드 오류 → GUI 점검 WARN, CLI는 `--password` 없으면 사용법 오류(2). 예시 파일은 빈 값.
 
 ### Oracle JDBC 드라이버
 
@@ -89,7 +101,7 @@ Windows: `scripts\devhands.cmd gui` (classpath 구분자 `;`).
 
 - 시작 시 설정 파일을 읽고 **헬스 체크**를 한다. 설정 파일 순서: 「설정 열기」로 고른 파일 → 현재 디렉터리 `devhands.properties` → 이전에 고른 경로. 「Reload config」로 다시 점검.
 - 헬스 체크 항목: properties 파일, `ECLIPSE_WORKSPACE`와 `dialog_settings.xml`, `SRC_ROOT*` 경로, `ALZIP_PATH`, `DEVEYE_PASSWORD`, 개발/운영 Oracle (`SELECT 1 FROM DUAL`, 5초 타임아웃). `ERROR`면 Apply 불가, `WARN`은 해당 기능만 비활성 (예: 개발 DB 실패 → 개발 DDL 비활성, 운영 DB 실패 → 운영 반영 비활성, ALZip 없음 → egg 드롭 불가).
-- 패치 폴더/`.zip`/`.egg`를 창에 드롭한다. `.egg`은 ALZip(`ALZIP_PATH`)으로 풀고 zip은 내장 해제.
+- 패치 폴더/`.zip`/`.egg`를 창에 드롭한다. `.egg`은 ALZip(`ALZIP_PATH`)으로 풀고 (여러 CLI 인자 후보 시도, 120s 타임아웃), zip은 내장 해제.
 - 「Apply (개발)」: `2_db/` SQL을 개발 Oracle에 자동 반영(verify → ddl → verify, 실패 시 rollback) 후 DevEye checkout/overlay/checkin.
 - 「운영 DB 반영」: 개발 SQL 성공 후에만 활성. 패치 이름 입력 → `운영` 입력 이중 확인 후 실행.
 

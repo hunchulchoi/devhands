@@ -1,6 +1,7 @@
 package devhands.cli;
 
 import devhands.config.AesCryptoBackend;
+import devhands.config.CryptoFactories;
 import devhands.config.AppProperties;
 import devhands.config.CryptoBackend;
 import devhands.config.SecretCrypto;
@@ -218,7 +219,7 @@ public class ApplyCommand implements Callable<Integer> {
       } catch (RuntimeException e) {
         throw new IllegalArgumentException(
             "Cannot decrypt DEVEYE_PASSWORD in " + file + " (" + e.getMessage()
-                + "): set " + AesCryptoBackend.ENV_KEY + " or use --password");
+                + "): set " + AesCryptoBackend.ENV_KEY + " (non-Windows) or use --password");
       }
     }
     return EnvAdapter.fromProps(props, pw);
@@ -226,8 +227,8 @@ public class ApplyCommand implements Callable<Integer> {
 
   private static SecretCrypto cryptoFromEnv() {
     try {
-      return new SecretCrypto(AesCryptoBackend.fromEnv());
-    } catch (final IllegalStateException e) {
+      return new SecretCrypto(CryptoFactories.bestAvailable());
+    } catch (final RuntimeException e) {
       return new SecretCrypto(
           new CryptoBackend() {
             @Override

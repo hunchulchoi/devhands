@@ -12,7 +12,7 @@ import javax.crypto.spec.SecretKeySpec;
 /**
  * AES-GCM backend, key = SHA-256(secret). Secret from env {@code DEVHANDS_SECRET_KEY}.
  *
- * <p>TODO (follow-up): Windows DPAPI backend (JNI/JNA); this AES backend is the non-Windows fallback.
+ * <p>Non-Windows / DPAPI-unavailable fallback. Prefer {@link CryptoFactories#bestAvailable()}.
  */
 public final class AesCryptoBackend implements CryptoBackend {
   public static final String ENV_KEY = "DEVHANDS_SECRET_KEY";
@@ -38,7 +38,7 @@ public final class AesCryptoBackend implements CryptoBackend {
   public static AesCryptoBackend fromEnv() {
     String s = System.getenv(ENV_KEY);
     if (s == null || s.isEmpty()) {
-      throw new IllegalStateException("Env " + ENV_KEY + " not set (DPAPI backend not implemented yet)");
+      throw new IllegalStateException("Env " + ENV_KEY + " not set (and DPAPI unavailable)");
     }
     return new AesCryptoBackend(s);
   }

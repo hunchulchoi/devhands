@@ -76,19 +76,65 @@ class ArchiveExtractorTest {
     Path exe = Files.write(tmp.resolve("ALZipCon.exe"), new byte[] {1});
     ArchiveExtractor.ProcessRunner runner =
         cmd -> {
+          // first candidate: -x egg dest
+          assertEquals("-x", cmd.get(1));
           Path dest = java.nio.file.Paths.get(cmd.get(cmd.size() - 1));
           Files.write(dest.resolve("x.txt"), new byte[] {7});
-          return 0;
+          return new ArchiveExtractor.RunResult(0, "");
         };
     Path out = ArchiveExtractor.extractToTemp(egg, exe, runner);
     assertTrue(Files.exists(out.resolve("x.txt")));
   }
 
   @Test
-  void eggNonZeroExitFails() throws IOException {
+  void eggTriesNextArgFormOnFailure() throws IOException {
     Path egg = Files.write(tmp.resolve("p.egg"), new byte[] {1});
     Path exe = Files.write(tmp.resolve("ALZipCon.exe"), new byte[] {1});
-    assertThrows(IOException.class, () -> ArchiveExtractor.extractToTemp(egg, exe, cmd -> 1));
+    final int[] calls = {0};
+    ArchiveExtractor.ProcessRunner runner =
+        cmd -> {
+          calls[0]++;
+          if (calls[0] == 1) {
+            return new ArchiveExtractor.RunResult(1, "bad args");
+          }
+          // second candidate should succeed
+          Path dest = null;
+          for (String a : cmd) {
+            if (a.equals(tmp.resolve("p.egg").toString())) {
+              continue;
+            }
+            if (a.startsWith("-")) {
+              continue;
+            }
+            if (a.equals(exe.toString())) {
+              continue;
+            }
+            Path p = java.nio.file.Paths.get(a);
+            if (Files.isDirectory(p)) {
+              dest = p;
+            }
+          }
+          assertNotNull(dest);
+          Files.write(dest.resolve("ok.txt"), new byte[] {1});
+          return new ArchiveExtractor.RunResult(0, "ok");
+        };
+    Path out = ArchiveExtractor.extractToTemp(egg, exe, runner);
+    assertTrue(calls[0] >= 2);
+    assertTrue(Files.exists(out.resolve("ok.txt")));
+  }
+
+  @Test
+  void eggNonZeroExitFailsWithOutput() throws IOException {
+    Path egg = Files.write(tmp.resolve("p.egg"), new byte[] {1});
+    Path exe = Files.write(tmp.resolve("ALZipCon.exe"), new byte[] {1});
+    IOException e =
+        assertThrows(
+            IOException.class,
+            () ->
+                ArchiveExtractor.extractToTemp(
+                    egg, exe, cmd -> new ArchiveExtractor.RunResult(1, "nope-arg")));
+    assertTrue(e.getMessage().toLowerCase().contains("alzip"));
+    assertTrue(e.getMessage().contains("nope-arg"));
   }
 
   @Test
