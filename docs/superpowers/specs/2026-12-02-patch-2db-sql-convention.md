@@ -1,0 +1,149 @@
+# 패치 `2_db/` SQL 규약 (egg / DevHands)
+
+날짜: 2026-12-02  
+대상: 패치 egg를 만들 때 `2_db/`에 넣을 SQL을 작성·검증하는 AI/사람  
+목적: 개발 DB 자동 적용 + 이후 **운영 DB 반영 버튼**(수동)에서 같은 파일을 재사용
+
+---
+
+## 1. 디렉터리 레이아웃
+
+패치(또는 egg 루트) 안:
+
+```
+twp-patch-YYYYMMDD-NN/
+├── 1_src/src/...
+├── 2_db/
+│   ├── <id>_<shortname>.ddl.sql
+│   ├── <id>_<shortname>.verify.sql
+│   └── <id>_<shortname>.rollback.sql
+└── *-FILES.txt
+```
+
+- `<id>`: 패치/이슈 번호 접두 (예: `65`, `SCM2612-00024` 짧게 `65`)
+- `<shortname>`: 영문/숫자/`_` (예: `tcamp_add_rsvt`)
+- **세트가 항상 3개**: `ddl` / `verify` / `rollback` 같은 `<id>_<shortname>` 공유
+- 여러 변경이면 세트 여러 개. 적용 순서 = 파일명 정렬 오름차순
+
+예:
+
+```
+2_db/
+  65_tcamp_add_rsvt.ddl.sql
+  65_tcamp_add_rsvt.verify.sql
+  65_tcamp_add_rsvt.rollback.sql
+  66_foo_bar.ddl.sql
+  66_foo_bar.verify.sql
+  66_foo_bar.rollback.sql
+```
+
+---
+
+## 2. 파일 역할
+
+| 접미사 | 역할 | 언제 실행 |
+|---|---|---|
+| `.ddl.sql` | 스키마/데이터 변경 (DDL/DML) | 개발: egg apply 시 자동. 운영: 「운영 DB 반영」버튼만 |
+| `.verify.sql` | 적용 성공 여부 검사. **실패 가능하게** 작성 | ddl 직후. 실패하면 적용 실패로 간주 |
+| `.rollback.sql` | ddl을 되돌림 | verify 실패 시 옵션/자동 롤백. 운영 반영 실패 시에도 동일 |
+
+**운영 JDBC는 properties에만 두고 자동 실행하지 않는다.** 운영은 GUI 버튼 + 이중 확인 후에만.
+
+---
+
+## 3. 작성 규칙 (Claude에게 줄 때 그대로)
+
+### 공통
+1. 타깃 DB 방언을 명시하라 (GEPS는 보통 **PostgreSQL**). 방언에 맞는 문법만 쓸 것.
+2. 한 문장 끝은 `;`. 파일 마지막에도 `;` 권장.
+3. 트랜잭션: 가능하면 파일 단위로 원자적. PostgreSQL은 DDL도 트랜잭션 가능 — `BEGIN;` / `COMMIT;` 사용 가능하면 사용.
+4. **멱등(idempotent) 선호**: 두 번 돌려도 깨지지 않게  
+   - `CREATE TABLE IF NOT EXISTS`  
+   - `ADD COLUMN IF NOT EXISTS` (PG 11+)  
+   - 데이터는 `INSERT ... ON CONFLICT DO NOTHING` 또는 존재 검사
+5. 환경 고유 값(서버명, 절대경로) 금지. 스키마/테이블만.
+6. 비밀번호·시크릿 SQL에 넣지 말 것.
+7. 주석은 `--` 한 줄. 파일 상단에 목적 1~3줄.
+
+### `.ddl.sql`
+- 변경의 **정방향**만. DROP 후 재생성은 데이터 손실 위험 있으면 명시.
+- 인덱스/제약/코멘트 포함해 “이 패치가 원하는 최종 상태”에 가깝게.
+- 대량 `UPDATE`/`DELETE`는 WHERE 필수. 전표 전체 삭제 금지.
+
+### `.verify.sql`
+- **성공 시**: 모든 검사가 통과 (행이 기대와 일치, 또는 `SELECT`가 기대 건수).
+- DevHands 실행기는 대략 다음을 가정한다 (구현 시 확정):
+  - verify 스크립트는 하나 이상의 검사 쿼리를 실행한다.
+  - **권장 패턴**: 실패해야 할 조건을 `SELECT`로 찾고, 결과 행이 **1개 이상이면 실패**  
+    또는 마지막에  
+    `SELECT CASE WHEN <ok> THEN 1 ELSE 1/0 END AS ok;` 처럼 실패 시 에러.
+- **추천 패턴 (명확)**:
+
+```sql
+-- 기대: 컬럼 존재
+SELECT 1
+FROM information_schema.columns
+WHERE table_schema = 'public'
+  AND table_name = 'tcamp_rsvt'
+  AND column_name = 'add_rsvt_yn';
+
+-- 위 SELECT가 0행이면 실패로 처리하게 러너가 검사한다.
+-- (러너 계약: verify의 각 "assert select"는 최소 1행)
+```
+
+작성 시 Claude는 **“verify의 각 검사 SELECT는 성공 시 반드시 1행 이상”** 으로 맞출 것.  
+실패 케이스용 SELECT(있으면 안 되는 것)는 쓰지 말고, 긍정 검사만 넣을 것.
+
+### `.rollback.sql`
+- ddl의 역순으로 되돌리기.
+- 컬럼 추가 → `DROP COLUMN IF EXISTS`
+- 테이블 추가 → `DROP TABLE IF EXISTS` (데이터 손실 주석 필수)
+- 데이터 INSERT → 같은 키로 DELETE
+- **완벽한 롤백이 불가능하면** 파일 상단에 `WARNING: 부분 롤백만 가능. ...` 쓰고, 가능한 범위만 작성.
+
+---
+
+## 4. Claude에게 줄 프롬프트 템플릿
+
+아래를 복사해 요구사항만 채운다.
+
+```
+GEPS/PostgreSQL 패치용 2_db SQL 3종을 만들어라.
+
+패치 id/shortname: <예: 65_tcamp_add_rsvt>
+변경 요약:
+- <테이블/컬럼/제약 무엇을 왜 바꾸는지>
+
+규칙:
+- 파일명:
+  - 2_db/<id>_<shortname>.ddl.sql
+  - 2_db/<id>_<shortname>.verify.sql
+  - 2_db/<id>_<shortname>.rollback.sql
+- PostgreSQL, 멱등 가능한 한 지킬 것
+- verify: 성공 시 각 검사 SELECT가 1행 이상
+- rollback: ddl 역순, 불가능하면 WARNING 주석
+- 시크릿/환경 고유 경로 넣지 말 것
+- 각 파일 상단에 목적 주석
+
+산출물: 위 3개 파일 전체 내용만.
+```
+
+---
+
+## 5. DevHands 실행 계약 (구현 참고)
+
+1. **개발 DB** (`DB_DEV_*` in `devhands.properties`): egg/패치 apply 시  
+   정렬된 각 세트에 대해 `ddl` → `verify`. verify 실패 시 apply 중단, `rollback` 실행 여부 사용자 확인(또는 설정).
+2. **운영 DB** (`DB_PROD_*`): 자동 실행 없음. GUI 「운영 DB 반영」만. 이중 확인 후 동일 `ddl` → `verify`.
+3. SQL 러너는 JDBC, 개발/운영 URL을 섞지 않는 API로 분리.
+
+---
+
+## 6. 체크리스트 (작성 후)
+
+- [ ] 세 파일 이름 prefix 동일
+- [ ] ddl만으로 의도한 스키마 도달
+- [ ] verify가 ddl 없이 돌리면 실패하고, ddl 후 돌리면 성공
+- [ ] rollback 후 다시 verify 가능(가능하면)
+- [ ] 운영/개발 URL·계정 SQL에 없음
+```
