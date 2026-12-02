@@ -121,7 +121,7 @@ twpadm/main/resources/egovframework/sqlmap/sql-mapper-config.xml	[283] defaultFe
 
 ## 실행 흐름 (`--mode all`)
 
-1. `2_db/`에 파일이 있으면 `[WARN] 2_db/ detected — run DB scripts BEFORE source checkin.` + 파일 목록 (중단 안 함, dry-run 포함).
+1. `2_db/`에 파일이 있으면 `[WARN]` + 목록 출력 후 `DB scripts already run? Continue? [y/N]`. `N`이면 중단. `--yes`면 확인 생략.
 2. FILES 파싱, 프로젝트별 그룹화.
 3. 프로젝트별: 로그인 → SRID 결정 → 파일별 VCS 존재 확인
    - 존재 → **checkout(LOCK)**
