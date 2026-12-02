@@ -1,0 +1,20 @@
+# DevHands settings (UTF-8). Copy to devhands.properties.
+# Backslashes must be doubled (Java properties format).
+ECLIPSE_WORKSPACE=C:\\work\\workspace-egov
+SRC_ROOT_TWP=C:\\work\\geps-twp
+SRC_ROOT_TWPADM=C:\\work\\geps-twpadm
+# optional common root (used as SRC_ROOT/src/<key> when SRC_ROOT_<KEY> unset)
+#SRC_ROOT=C:\\work\\srcroot
+
+# plain or ENC(...)
+DEVEYE_PASSWORD=ENC(...)
+
+DB_DEV_URL=jdbc:oracle:thin:@//dev-db.example.com:1521/DEVSVC
+DB_DEV_USER=geps_dev
+DB_DEV_PASSWORD=ENC(...)
+
+DB_PROD_URL=jdbc:oracle:thin:@//prod-db.example.com:1521/PRODSVC
+DB_PROD_USER=geps_prod
+DB_PROD_PASSWORD=ENC(...)
+
+ALZIP_PATH=C:\\Program Files\\ESTsoft\\ALZip\\ALZipCon.exe
