@@ -1,5 +1,10 @@
 package devhands.cli;
 
+import devhands.config.AesCryptoBackend;
+import devhands.config.AppProperties;
+import devhands.config.CryptoBackend;
+import devhands.config.SecretCrypto;
+import devhands.env.EnvAdapter;
 import devhands.env.EnvConfig;
 import devhands.model.ApplyMode;
 import devhands.report.ApplyReport;
@@ -33,6 +38,8 @@ public class ApplyCommand implements Callable<Integer> {
   public static final int EXIT_OK = 0;
   public static final int EXIT_FAIL = 1;
   public static final int EXIT_USAGE = 2;
+  static final String DEFAULT_PROPERTIES = "devhands.properties";
+  static final String DEFAULT_ENV = ".env";
 
   /** Seam so tests can run without a DevEye server. */
   public interface Applier {
@@ -44,7 +51,10 @@ public class ApplyCommand implements Callable<Integer> {
       description = "Patch directory (contains 1_src/src/ and *-FILES.txt). Asked interactively if omitted.")
   Path patch;
 
-  @Option(names = "--env", description = "Env file (default: ./.env)")
+  @Option(
+      names = "--env",
+      description =
+          "Config file: devhands.properties or .env (default: ./devhands.properties, else ./.env)")
   Path envFile;
 
   @Option(names = "--workspace", description = "Eclipse workspace (overrides ECLIPSE_WORKSPACE)")
@@ -81,9 +91,16 @@ public class ApplyCommand implements Callable<Integer> {
           return new ApplyService(err).apply(request);
         }
       };
+  /** Where default config files are looked up (cwd). Tests override. */
+  private Path baseDir = Paths.get("");
   private PrintStream out = System.out;
   private PrintStream err = System.err;
   private ConfirmPrompt prompt;
+
+  ApplyCommand setBaseDir(Path baseDir) {
+    this.baseDir = baseDir;
+    return this;
+  }
 
   public ApplyCommand setApplier(Applier applier) {
     this.applier = applier;
@@ -133,16 +150,10 @@ public class ApplyCommand implements Callable<Integer> {
 
   ApplyRequest buildRequest() throws IOException {
     Path patchDir = resolvePatchDir();
-    Path envPath = envFile != null ? envFile : Paths.get(".env");
-    if (!Files.isRegularFile(envPath)) {
-      throw new IllegalArgumentException("Env file not found: " + envPath);
-    }
-    EnvConfig loaded = EnvConfig.load(envPath);
-    EnvConfig env =
-        workspace == null
-            ? loaded
-            : new EnvConfig(
-                loaded.getSrcRoot(), workspace, loaded.getPassword(), loaded.getSrid());
+    Path envPath = resolveConfigFile();
+    boolean haveCliPassword = password != null && !password.isEmpty();
+    EnvConfig loaded = loadConfig(envPath, haveCliPassword);
+    EnvConfig env = workspace == null ? loaded : loaded.withWorkspace(workspace);
 
     ApplyMode applyMode = ApplyMode.fromCli(mode);
     Path filesPath = resolveFiles(patchDir);
@@ -165,6 +176,71 @@ public class ApplyCommand implements Callable<Integer> {
         .setProjectMap(parseMap("--project-map", projectMap))
         .setAutoConfirm(yes)
         .setConfirmPrompt(prompt());
+  }
+
+  /** --env, else ./devhands.properties, else ./.env. */
+  private Path resolveConfigFile() {
+    if (envFile != null) {
+      if (!Files.isRegularFile(envFile)) {
+        throw new IllegalArgumentException("Env file not found: " + envFile);
+      }
+      return envFile;
+    }
+    Path props = baseDir.resolve(DEFAULT_PROPERTIES);
+    if (Files.isRegularFile(props)) {
+      return props;
+    }
+    Path env = baseDir.resolve(DEFAULT_ENV);
+    if (Files.isRegularFile(env)) {
+      return env;
+    }
+    throw new IllegalArgumentException(
+        "Config not found: ./" + DEFAULT_PROPERTIES + " or ./" + DEFAULT_ENV + " (or use --env)");
+  }
+
+  private static EnvConfig loadConfig(Path file, boolean haveCliPassword) throws IOException {
+    String name = file.getFileName() == null ? "" : file.getFileName().toString();
+    if (!name.endsWith(".properties")) {
+      return EnvConfig.load(file);
+    }
+    AppProperties props = AppProperties.load(file);
+    if (props.getEclipseWorkspace() == null
+        || (props.getSrcRoot() == null && props.getSrcRootOverrides().isEmpty())) {
+      throw new IllegalArgumentException(
+          "Missing required keys in " + file
+              + ": SRC_ROOT (or SRC_ROOT_<PROJECT>) and ECLIPSE_WORKSPACE");
+    }
+    String pw = "";
+    if (!haveCliPassword) {
+      try {
+        String plain = props.getDeveyePasswordPlain(cryptoFromEnv());
+        pw = plain == null ? "" : plain;
+      } catch (RuntimeException e) {
+        throw new IllegalArgumentException(
+            "Cannot decrypt DEVEYE_PASSWORD in " + file + " (" + e.getMessage()
+                + "): set " + AesCryptoBackend.ENV_KEY + " or use --password");
+      }
+    }
+    return EnvAdapter.fromProps(props, pw);
+  }
+
+  private static SecretCrypto cryptoFromEnv() {
+    try {
+      return new SecretCrypto(AesCryptoBackend.fromEnv());
+    } catch (final IllegalStateException e) {
+      return new SecretCrypto(
+          new CryptoBackend() {
+            @Override
+            public byte[] protect(byte[] plain) {
+              throw e;
+            }
+
+            @Override
+            public byte[] unprotect(byte[] data) {
+              throw e;
+            }
+          });
+    }
   }
 
   private Path resolvePatchDir() {

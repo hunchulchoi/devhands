@@ -55,6 +55,12 @@ public final class EnvConfig {
     return this;
   }
 
+  /** Copy with another Eclipse workspace; roots, names and VCS subdirs are kept. */
+  public EnvConfig withWorkspace(Path workspace) {
+    return new EnvConfig(srcRoot, workspace, password, srid, projectRoots)
+        .withMappings(projectNames, vcsSubdirAll, vcsSubdirs);
+  }
+
   public EnvConfig(Path srcRoot, Path eclipseWorkspace, String password, String srid) {
     this(srcRoot, eclipseWorkspace, password, srid, null);
   }
