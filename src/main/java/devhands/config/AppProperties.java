@@ -56,6 +56,20 @@ public final class AppProperties {
     return path("SRC_ROOT");
   }
 
+  /** @return SRC_ROOT_&lt;KEY&gt; entries keyed by upper-case KEY (empty values skipped) */
+  public java.util.Map<String, Path> getSrcRootOverrides() {
+    java.util.Map<String, Path> out = new java.util.TreeMap<String, Path>();
+    for (String name : props.stringPropertyNames()) {
+      if (name.startsWith("SRC_ROOT_") && name.length() > "SRC_ROOT_".length()) {
+        Path p = path(name);
+        if (p != null) {
+          out.put(name.substring("SRC_ROOT_".length()), p);
+        }
+      }
+    }
+    return out;
+  }
+
   /**
    * Local dir for project: SRC_ROOT_&lt;KEY&gt; else SRC_ROOT/src/key.
    *
