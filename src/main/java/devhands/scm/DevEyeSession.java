@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -127,18 +128,95 @@ public final class DevEyeSession implements DevEyeOps {
   @Override
   public List<SrSummary> listMyDevSrs() throws Exception {
     ensureOpen();
+    List<String> systemIds = systemIdsForRepository();
+    List<SRInfo> raw;
+    if (!systemIds.isEmpty()) {
+      raw = new ArrayList<SRInfo>();
+      for (String systemId : systemIds) {
+        List<SRInfo> part = client.getSCMMySRList(systemId);
+        if (part != null) {
+          raw.addAll(part);
+        }
+      }
+    } else {
+      raw = client.getSCMMySRList();
+    }
+
     List<SrSummary> result = new ArrayList<SrSummary>();
-    List<SRInfo> all = client.getSCMMySRList();
-    if (all == null) {
+    if (raw == null) {
       return result;
     }
-    for (SRInfo info : all) {
+    for (SRInfo info : raw) {
       if (info != null && info.isDevStep()) {
         result.add(
             new SrSummary(info.getSRID(), info.getTitle(), info.getSystemID(), info.getSystemNM()));
       }
     }
+
+    // Soft filter when repo→system mapping missing: keep SRs whose systemNm has "(projectKey)".
+    // Avoids TWP matching TWPADM (paren token, not substring).
+    if (systemIds.isEmpty()) {
+      List<SrSummary> soft = filterByProjectKeyToken(result, config.getProjectName());
+      if (!soft.isEmpty()) {
+        return soft;
+      }
+    }
     return result;
+  }
+
+  private List<String> systemIdsForRepository() throws Exception {
+    List<String> ids = new ArrayList<String>();
+    ArrayList<com.deveye.core.data.SCMSystemItem> systems = client.getMySystemList();
+    if (systems == null) {
+      return ids;
+    }
+    String repoId = config.getRepositoryId();
+    for (com.deveye.core.data.SCMSystemItem system : systems) {
+      if (system == null) {
+        continue;
+      }
+      String sysRepo = system.getRepoID();
+      String sysId = system.getSystemID();
+      if (sysId != null
+          && !sysId.trim().isEmpty()
+          && repoId != null
+          && repoId.equals(sysRepo)) {
+        ids.add(sysId.trim());
+      }
+    }
+    return ids;
+  }
+
+  static List<SrSummary> filterByProjectKeyToken(List<SrSummary> srs, String projectKey) {
+    if (srs == null || srs.isEmpty() || projectKey == null || projectKey.trim().isEmpty()) {
+      return Collections.emptyList();
+    }
+    String token = "(" + projectKey.trim() + ")";
+    List<SrSummary> matched = new ArrayList<SrSummary>();
+    for (SrSummary sr : srs) {
+      if (containsIgnoreCase(sr.getSystemNm(), token)) {
+        matched.add(sr);
+      }
+    }
+    return matched;
+  }
+
+  private static boolean containsIgnoreCase(String haystack, String needle) {
+    if (haystack == null || needle == null || needle.isEmpty()) {
+      return false;
+    }
+    return indexOfIgnoreCase(haystack, needle) >= 0;
+  }
+
+  private static int indexOfIgnoreCase(String haystack, String needle) {
+    final int len = needle.length();
+    final int max = haystack.length() - len;
+    for (int i = 0; i <= max; i++) {
+      if (haystack.regionMatches(true, i, needle, 0, len)) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   @Override

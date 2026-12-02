@@ -293,6 +293,70 @@ class DevEyeSessionTest {
     assertEquals("284", srs.get(1).getSrid());
   }
 
+  @Test
+  void listMyDevSrsFiltersByRepoSystemId() throws Exception {
+    final RecordingVcsClient fakeClient = new RecordingVcsClient();
+    fakeClient.mySystems.add(system("SYS_TWP", "종합복지포털(TWP)", "REPO_TWP"));
+    fakeClient.mySystems.add(system("SYS_ADM", "종합복지포털관리자(TWPADM)", "REPO_ADM"));
+    fakeClient.srsBySystemId.put(
+        "SYS_TWP",
+        new ArrayList<com.deveye.core.data.SRInfo>(
+            Arrays.asList(sr("SCM2612-00024", "스키캠프", true, "SYS_TWP", "종합복지포털(TWP)"))));
+    fakeClient.srsBySystemId.put(
+        "SYS_ADM",
+        new ArrayList<com.deveye.core.data.SRInfo>(
+            Arrays.asList(
+                sr("SCM2612-00025", "스키캠프", true, "SYS_ADM", "종합복지포털관리자(TWPADM)"))));
+    // unfiltered dump still has both — must not use this when system match exists
+    fakeClient.mySrs.addAll(fakeClient.srsBySystemId.get("SYS_TWP"));
+    fakeClient.mySrs.addAll(fakeClient.srsBySystemId.get("SYS_ADM"));
+
+    DevEyeOps session =
+        DevEyeSession.open(
+            sampleConfig(),
+            "pw",
+            new DevEyeSession.ClientFactory() {
+              @Override
+              public VcsClient create() {
+                return fakeClient;
+              }
+            });
+
+    List<SrSummary> srs = session.listMyDevSrs();
+    session.close();
+
+    assertEquals(1, srs.size());
+    assertEquals("SCM2612-00024", srs.get(0).getSrid());
+    assertTrue(fakeClient.calls.contains("getSCMMySRList:SYS_TWP"));
+    assertFalse(fakeClient.calls.contains("getSCMMySRList:SYS_ADM"));
+  }
+
+  @Test
+  void listMyDevSrsSoftFiltersByProjectKeyInSystemNmWhenNoRepoMatch() throws Exception {
+    final RecordingVcsClient fakeClient = new RecordingVcsClient();
+    // systems exist but none match REPO_TWP
+    fakeClient.mySystems.add(system("SYS_OTHER", "Other", "REPO_OTHER"));
+    fakeClient.mySrs.add(sr("SCM2612-00024", "스키캠프", true, "SYS_TWP", "종합복지포털(TWP)"));
+    fakeClient.mySrs.add(sr("SCM2612-00025", "스키캠프", true, "SYS_ADM", "종합복지포털관리자(TWPADM)"));
+
+    DevEyeOps session =
+        DevEyeSession.open(
+            sampleConfig(),
+            "pw",
+            new DevEyeSession.ClientFactory() {
+              @Override
+              public VcsClient create() {
+                return fakeClient;
+              }
+            });
+
+    List<SrSummary> srs = session.listMyDevSrs();
+    session.close();
+
+    assertEquals(1, srs.size());
+    assertEquals("SCM2612-00024", srs.get(0).getSrid());
+  }
+
   private static com.deveye.core.data.SRInfo sr(
       String id, String title, boolean dev, String sysId, String sysNm) {
     com.deveye.core.data.SRInfo info = new com.deveye.core.data.SRInfo();
@@ -304,6 +368,15 @@ class DevEyeSessionTest {
     return info;
   }
 
+  private static com.deveye.core.data.SCMSystemItem system(
+      String systemId, String systemNm, String repoId) {
+    com.deveye.core.data.SCMSystemItem item = new com.deveye.core.data.SCMSystemItem();
+    item.setSystemID(systemId);
+    item.setSystemNM(systemNm);
+    item.setRepoID(repoId);
+    return item;
+  }
+
   private static final class RecordingVcsClient extends VcsClient {
     final List<String> calls = new ArrayList<String>();
     final Set<String> existingPaths = new HashSet<String>();
@@ -311,11 +384,28 @@ class DevEyeSessionTest {
     Exception loginFailure;
     final ArrayList<com.deveye.core.data.SRInfo> mySrs =
         new ArrayList<com.deveye.core.data.SRInfo>();
+    final ArrayList<com.deveye.core.data.SCMSystemItem> mySystems =
+        new ArrayList<com.deveye.core.data.SCMSystemItem>();
+    final java.util.Map<String, ArrayList<com.deveye.core.data.SRInfo>> srsBySystemId =
+        new java.util.HashMap<String, ArrayList<com.deveye.core.data.SRInfo>>();
 
     @Override
     public ArrayList<com.deveye.core.data.SRInfo> getSCMMySRList() {
       calls.add("getSCMMySRList");
       return mySrs;
+    }
+
+    @Override
+    public ArrayList<com.deveye.core.data.SRInfo> getSCMMySRList(String systemId) {
+      calls.add("getSCMMySRList:" + systemId);
+      ArrayList<com.deveye.core.data.SRInfo> bySys = srsBySystemId.get(systemId);
+      return bySys != null ? bySys : new ArrayList<com.deveye.core.data.SRInfo>();
+    }
+
+    @Override
+    public ArrayList<com.deveye.core.data.SCMSystemItem> getMySystemList() {
+      calls.add("getMySystemList");
+      return mySystems;
     }
 
     RecordingVcsClient() throws IOException {
